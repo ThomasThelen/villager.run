@@ -1,0 +1,295 @@
+---
+import "../styles/global.css";
+import { links } from "../data/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+  citationMeta?: boolean;
+}
+
+const {
+  title,
+  citationMeta = false,
+  description = "villager is an open-source R package for building and running agent-based models. Write agents, resources and model logic as plain R functions.",
+} = Astro.props;
+
+const fullTitle = title ? `${title} · villager` : "villager · Agent-based modeling in R";
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const path = Astro.url.pathname;
+
+const nav = [
+  { href: "/get-started/", label: "Get started" },
+  { href: "/examples/", label: "Examples" },
+  { href: "/cite/", label: "Cite" },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#fbfaf6" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    {
+      citationMeta && (
+        <Fragment>
+          <meta name="citation_title" content="villager: A framework for designing and executing agent-based models in R" />
+          <meta name="citation_author" content="Thelen, Thomas" />
+          <meta name="citation_author" content="Thomson, Marcus" />
+          <meta name="citation_author" content="Aldana, Gerardo" />
+          <meta name="citation_author" content="Gonzalez, Toni" />
+          <meta name="citation_publication_date" content="2022/11/10" />
+          <meta name="citation_journal_title" content="Journal of Open Source Software" />
+          <meta name="citation_volume" content="7" />
+          <meta name="citation_issue" content="79" />
+          <meta name="citation_firstpage" content="4562" />
+          <meta name="citation_doi" content="10.21105/joss.04562" />
+        </Fragment>
+      )
+    }
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <span>villager</span>
+        </a>
+        <nav aria-label="Main">
+          {
+            nav.map((item) => (
+              <a href={item.href} aria-current={path.startsWith(item.href) ? "page" : undefined}>
+                {item.label}
+              </a>
+            ))
+          }
+          <a class="nav-gh" href={links.github}>GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div>
+          <a class="brand" href="/">
+            <img src="/favicon.svg" alt="" width="24" height="24" />
+            <span>villager</span>
+          </a>
+          <p class="footer-note">
+            An open-source R package for agent-based modeling. MIT licensed.
+          </p>
+        </div>
+        <div class="footer-cols">
+          <div>
+            <h4>Use</h4>
+            <a href="/get-started/">Get started</a>
+            <a href="/examples/">Examples</a>
+            <a href={links.manual}>Reference manual</a>
+          </div>
+          <div>
+            <h4>Project</h4>
+            <a href={links.github}>GitHub</a>
+            <a href={links.cran}>CRAN</a>
+            <a href={links.issues}>Report an issue</a>
+          </div>
+          <div>
+            <h4>Research</h4>
+            <a href={links.paper}>JOSS paper</a>
+            <a href="/cite/">How to cite</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const label = "Copy";
+
+      function attachCopyButton(container: HTMLElement, getText: () => string) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "copy-btn";
+        button.textContent = label;
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(getText());
+            button.textContent = "Copied";
+            button.classList.add("copied");
+          } catch {
+            button.textContent = "Press Ctrl+C";
+          }
+          setTimeout(() => {
+            button.textContent = label;
+            button.classList.remove("copied");
+          }, 1600);
+        });
+        container.classList.add("copyable");
+        container.appendChild(button);
+      }
+
+      // Each highlighted code block is wrapped so the button stays fixed while the code scrolls horizontally.
+      for (const pre of document.querySelectorAll<HTMLPreElement>("pre.astro-code")) {
+        if (pre.closest("[data-copy]")) continue;
+        const wrapper = document.createElement("div");
+        pre.replaceWith(wrapper);
+        wrapper.appendChild(pre);
+        attachCopyButton(wrapper, () => pre.innerText);
+      }
+
+      for (const el of document.querySelectorAll<HTMLElement>("[data-copy]")) {
+        const source = el.querySelector<HTMLElement>("[data-copy-source]") ?? el;
+        attachCopyButton(el, () => source.innerText.trim());
+      }
+    </script>
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: absolute;
+    left: -9999px;
+  }
+
+  .skip:focus {
+    left: 1rem;
+    top: 1rem;
+    z-index: 100;
+    background: var(--card);
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+  }
+
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgb(251 250 246 / 0.88);
+    backdrop-filter: saturate(1.4) blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--serif);
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .brand:hover {
+    color: var(--ink);
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.95rem;
+    font-weight: 500;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+  }
+
+  nav a:hover,
+  nav a[aria-current="page"] {
+    color: var(--ink);
+    background: var(--paper-deep);
+  }
+
+  .nav-gh {
+    border: 1px solid var(--line);
+    margin-left: 0.35rem;
+  }
+
+  @media (max-width: 560px) {
+    .brand span {
+      display: none;
+    }
+
+    nav a {
+      padding: 0.4rem 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .nav-gh {
+      display: none;
+    }
+  }
+
+  .site-footer {
+    border-top: 1px solid var(--line);
+    background: var(--paper-deep);
+    padding: 3rem 0 3.5rem;
+    margin-top: 0;
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2rem;
+  }
+
+  .footer-note {
+    color: var(--ink-faint);
+    font-size: 0.9rem;
+    margin-top: 0.6rem;
+    max-width: 22rem;
+  }
+
+  .footer-cols {
+    display: flex;
+    gap: 3.5rem;
+    flex-wrap: wrap;
+  }
+
+  .footer-cols h4 {
+    font-family: var(--sans);
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    margin-bottom: 0.75rem;
+  }
+
+  .footer-cols a {
+    display: block;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 0.93rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .footer-cols a:hover {
+    color: var(--green);
+  }
+</style>

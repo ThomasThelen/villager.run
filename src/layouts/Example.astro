@@ -1,0 +1,87 @@
+---
+import Base from "./Base.astro";
+import { examples } from "../data/site";
+
+interface Props {
+  frontmatter: { slug: string };
+}
+
+const { frontmatter } = Astro.props;
+const index = examples.findIndex((e) => e.slug === frontmatter.slug);
+const example = examples[index];
+const next = examples[(index + 1) % examples.length];
+---
+
+<Base title={example.title} description={example.summary}>
+  <article class="wrap example">
+    <a class="back" href="/examples/">← All examples</a>
+    <header>
+      <div class="eyebrow">Example</div>
+      <h1>{example.title}</h1>
+      <p class="lede">{example.summary}</p>
+      <div class="tags">
+        {example.concepts.map((c) => <span class="tag">{c}</span>)}
+        {example.devOnly && <span class="tag tag-ochre">Development version</span>}
+      </div>
+    </header>
+    {
+      example.devOnly && (
+        <div class="callout">
+          <p>
+            This example uses the village manager, which isn't in the CRAN release yet. Install the development
+            version with <code>remotes::install_github("zizroc/villager")</code>.
+          </p>
+        </div>
+      )
+    }
+    <div class="prose">
+      <slot />
+    </div>
+    <aside class="foot">
+      <p>
+        Using this model in your research? <a href="/cite/">Cite villager</a> so others can find it.
+      </p>
+      <a class="btn btn-ghost" href={`/examples/${next.slug}/`}>Next: {next.title} →</a>
+    </aside>
+  </article>
+</Base>
+
+<style>
+  .example {
+    padding-top: 3rem;
+    padding-bottom: 5rem;
+  }
+
+  .back {
+    font-size: 0.92rem;
+    text-decoration: none;
+    color: var(--ink-faint);
+  }
+
+  header {
+    margin: 1.5rem 0 2rem;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .foot {
+    max-width: 46rem;
+    margin-top: 3.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .foot p {
+    margin: 0;
+    color: var(--ink-soft);
+  }
+</style>

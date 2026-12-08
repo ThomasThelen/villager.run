@@ -1,0 +1,125 @@
+---
+import Base from "../layouts/Base.astro";
+import CiteBox from "../components/CiteBox.astro";
+import { links } from "../data/site";
+
+const ris = `TY  - JOUR
+TI  - villager: A framework for designing and executing agent-based models in R
+AU  - Thelen, Thomas
+AU  - Thomson, Marcus
+AU  - Aldana, Gerardo
+AU  - Gonzalez, Toni
+PY  - 2022
+JO  - Journal of Open Source Software
+VL  - 7
+IS  - 79
+SP  - 4562
+DO  - 10.21105/joss.04562
+UR  - https://doi.org/10.21105/joss.04562
+ER  - `;
+---
+
+<Base
+  title="Cite villager"
+  description="How to cite the villager R package in publications. APA, BibTeX and RIS formats for the Journal of Open Source Software paper."
+  citationMeta
+>
+  <div class="wrap page">
+    <header>
+      <div class="eyebrow">Citing villager</div>
+      <h1>How to cite villager</h1>
+      <p class="lede">
+        If you use villager in research that leads to a publication, please cite the paper in the Journal of Open
+        Source Software. Citations help other researchers find the package and help the maintainers keep working on
+        it.
+      </p>
+    </header>
+
+    <div class="grid">
+      <CiteBox />
+      <aside>
+        <h2>Other formats</h2>
+        <h3>From R</h3>
+        <p>The package includes its citation, so the reference is always at hand.</p>
+        <pre class="plain" data-copy><code data-copy-source>citation("villager")</code></pre>
+
+        <h3>RIS</h3>
+        <p>For EndNote, Zotero, Mendeley and most other reference managers.</p>
+        <div data-copy>
+          <pre class="plain small" data-copy-source>{ris}</pre>
+        </div>
+
+        <h3>Mentioning the software</h3>
+        <p>
+          When you describe your methods, give the package version you used, which you can get with
+          <code>packageVersion("villager")</code>. For example, "Simulations were implemented with the villager
+          package (version 2.0.0; Thelen et al., 2022) in R."
+        </p>
+      </aside>
+    </div>
+
+    <section class="paper">
+      <h2>About the paper</h2>
+      <p>
+        <em>villager: A framework for designing and executing agent-based models in R</em> was reviewed and
+        published by the <a href={links.paper}>Journal of Open Source Software</a> in November 2022. The paper
+        describes the design of the package and its intended uses. JOSS reviews are done in the open on GitHub.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 3.5rem;
+    padding-bottom: 5rem;
+  }
+
+  header {
+    margin-bottom: 2.5rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 3rem;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  aside h2 {
+    font-size: 1.4rem;
+  }
+
+  aside h3 {
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    font-weight: 650;
+    margin: 1.5rem 0 0.3rem;
+  }
+
+  aside p {
+    color: var(--ink-soft);
+    font-size: 0.95rem;
+  }
+
+  .plain {
+    background: var(--card);
+  }
+
+  .small {
+    font-size: 0.78rem;
+  }
+
+  .paper {
+    max-width: 46rem;
+    margin-top: 4rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+</style>

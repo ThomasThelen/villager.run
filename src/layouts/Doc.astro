@@ -1,0 +1,33 @@
+---
+import Base from "./Base.astro";
+
+interface Props {
+  frontmatter: { title: string; description: string; eyebrow?: string; lede?: string };
+}
+
+const { frontmatter } = Astro.props;
+---
+
+<Base title={frontmatter.title} description={frontmatter.description}>
+  <article class="wrap doc">
+    <header>
+      {frontmatter.eyebrow && <div class="eyebrow">{frontmatter.eyebrow}</div>}
+      <h1>{frontmatter.title}</h1>
+      {frontmatter.lede && <p class="lede">{frontmatter.lede}</p>}
+    </header>
+    <div class="prose">
+      <slot />
+    </div>
+  </article>
+</Base>
+
+<style>
+  .doc {
+    padding-top: 3.5rem;
+    padding-bottom: 5rem;
+  }
+
+  header {
+    margin-bottom: 2rem;
+  }
+</style>

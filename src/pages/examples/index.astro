@@ -1,0 +1,125 @@
+---
+import Base from "../../layouts/Base.astro";
+import { examples } from "../../data/site";
+---
+
+<Base title="Examples" description="Complete agent-based models built with villager, each with the R code to run and analyse it.">
+  <div class="wrap page">
+    <header>
+      <div class="eyebrow">Examples</div>
+      <h1>Learn from working models</h1>
+      <p class="lede">
+        Each example is a complete model you can paste into R. It includes the initial condition, the model, the
+        code to run it and the code to analyse the results.
+      </p>
+    </header>
+    <ol class="list">
+      {
+        examples.map((e, i) => (
+          <li>
+            <a href={`/examples/${e.slug}/`}>
+              <span class="num">{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <h2>{e.title}</h2>
+                <p>{e.summary}</p>
+                <div class="tags">
+                  {e.concepts.map((c) => <span class="tag">{c}</span>)}
+                  {e.devOnly && <span class="tag tag-ochre">Development version</span>}
+                </div>
+              </div>
+              <span class="arrow" aria-hidden="true">→</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="contribute">
+      Built a model with villager? <a href="https://github.com/zizroc/villager/issues">Open an issue</a> to have it
+      added here.
+    </p>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 3.5rem;
+    padding-bottom: 5rem;
+  }
+
+  header {
+    margin-bottom: 2.5rem;
+  }
+
+  .list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1rem;
+  }
+
+  .list a {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 1.5rem;
+    align-items: center;
+    padding: 1.5rem 1.75rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .list a:hover {
+    border-color: var(--green);
+    box-shadow: var(--shadow);
+  }
+
+  .num {
+    font-family: var(--mono);
+    color: var(--ochre);
+    font-weight: 700;
+    font-size: 0.95rem;
+    align-self: start;
+    padding-top: 0.35rem;
+  }
+
+  h2 {
+    font-size: 1.4rem;
+    margin-bottom: 0.3rem;
+  }
+
+  p {
+    color: var(--ink-soft);
+    margin-bottom: 0.75rem;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .arrow {
+    font-size: 1.4rem;
+    color: var(--green);
+  }
+
+  @media (max-width: 600px) {
+    .list a {
+      grid-template-columns: 1fr;
+      gap: 0.5rem;
+    }
+
+    .arrow {
+      display: none;
+    }
+  }
+
+  .contribute {
+    margin-top: 2.5rem;
+    color: var(--ink-soft);
+  }
+</style>

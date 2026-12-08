@@ -1,0 +1,343 @@
+---
+import { Code } from "astro:components";
+
+interface Props {
+  code: string;
+}
+
+const { code } = Astro.props;
+---
+
+<div class="runner" data-runner data-code={code}>
+  <div class="toolbar">
+    <button type="button" class="btn btn-primary run" data-run>
+      <span aria-hidden="true">▶</span> Run in your browser
+    </button>
+    <button type="button" class="btn btn-ghost small" data-edit>Edit code</button>
+    <button type="button" class="btn btn-ghost small" data-reset hidden>Reset</button>
+    <span class="status" data-status role="status" aria-live="polite"></span>
+  </div>
+
+  <div class="code-view" data-view>
+    <Code code={code} lang="r" theme="github-light" />
+  </div>
+  <textarea class="code-edit" data-editor spellcheck="false" aria-label="R code" hidden>{code}</textarea>
+
+  <div class="output" data-output hidden>
+    <div class="plots" data-plots></div>
+    <pre class="console" data-console hidden></pre>
+    <p class="note">
+      This ran the CRAN release of villager with <a href="https://docs.r-wasm.org/webr/latest/">webR</a>, a version of R
+      that runs in the browser. Nothing was sent to a server. Edit the code and run it again, or{" "}
+      <a href="/get-started/">install villager</a> to run it on your own computer.
+    </p>
+  </div>
+</div>
+
+<script>
+  import type { WebR } from "webr";
+
+  type Phase = "idle" | "loading" | "running";
+
+  class ModelRunner {
+    private root: HTMLElement;
+    private runButton: HTMLButtonElement;
+    private editButton: HTMLButtonElement;
+    private resetButton: HTMLButtonElement;
+    private status: HTMLElement;
+    private view: HTMLElement;
+    private editor: HTMLTextAreaElement;
+    private original: string;
+    private output: HTMLElement;
+    private plots: HTMLElement;
+    private consoleOut: HTMLElement;
+    private webR: Promise<WebR> | null = null;
+    private phase: Phase = "idle";
+    private timer: number | undefined;
+
+    /**
+     * Connects the runner to its buttons, editor and output elements.
+     * @param root The element with the data-runner attribute.
+     */
+    constructor(root: HTMLElement) {
+      this.root = root;
+      this.runButton = root.querySelector("[data-run]")!;
+      this.editButton = root.querySelector("[data-edit]")!;
+      this.resetButton = root.querySelector("[data-reset]")!;
+      this.status = root.querySelector("[data-status]")!;
+      this.view = root.querySelector("[data-view]")!;
+      this.editor = root.querySelector("[data-editor]")!;
+      this.original = root.dataset.code ?? "";
+      this.output = root.querySelector("[data-output]")!;
+      this.plots = root.querySelector("[data-plots]")!;
+      this.consoleOut = root.querySelector("[data-console]")!;
+
+      this.runButton.addEventListener("click", () => this.run());
+      this.editButton.addEventListener("click", () => this.startEditing());
+      this.resetButton.addEventListener("click", () => this.reset());
+      this.editor.addEventListener("keydown", (event) => this.onEditorKey(event));
+    }
+
+    /** Replaces the highlighted code with an editable text area. */
+    private startEditing(): void {
+      this.editor.style.height = `${this.view.offsetHeight}px`;
+      this.view.hidden = true;
+      this.editor.hidden = false;
+      this.editButton.hidden = true;
+      this.resetButton.hidden = false;
+      this.editor.focus();
+    }
+
+    /** Restores the original code and the highlighted view. */
+    private reset(): void {
+      this.editor.value = this.original;
+      this.editor.hidden = true;
+      this.view.hidden = false;
+      this.editButton.hidden = false;
+      this.resetButton.hidden = true;
+    }
+
+    /**
+     * Inserts two spaces for Tab and runs the code for Ctrl+Enter or Cmd+Enter.
+     * @param event The keydown event from the editor.
+     */
+    private onEditorKey(event: KeyboardEvent): void {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        this.run();
+      } else if (event.key === "Tab" && !event.shiftKey) {
+        event.preventDefault();
+        this.editor.setRangeText("  ", this.editor.selectionStart, this.editor.selectionEnd, "end");
+      }
+    }
+
+    /**
+     * Shows a status message, with a running count of seconds when a start time is given.
+     * @param message The text to show.
+     * @param startedAt The time the current task started, from performance.now().
+     */
+    private setStatus(message: string, startedAt?: number): void {
+      window.clearInterval(this.timer);
+      this.status.textContent = message;
+      if (startedAt !== undefined) {
+        this.timer = window.setInterval(() => {
+          const seconds = Math.round((performance.now() - startedAt) / 1000);
+          this.status.textContent = `${message} ${seconds}s`;
+        }, 500);
+      }
+    }
+
+    /**
+     * Starts webR and installs villager the first time it is called.
+     * @returns The ready webR instance.
+     */
+    private loadWebR(): Promise<WebR> {
+      if (!this.webR) {
+        this.webR = (async () => {
+          const startedAt = performance.now();
+          this.setStatus("Downloading R. This only happens once per visit and can take a little while…", startedAt);
+          const { WebR } = await import("webr");
+          const webR = new WebR();
+          await webR.init();
+          this.setStatus("Installing villager from CRAN…", performance.now());
+          await webR.installPackages(["villager"], { quiet: true });
+          return webR;
+        })();
+        // A failed load is discarded so that the next click tries again.
+        this.webR.catch(() => {
+          this.webR = null;
+        });
+      }
+      return this.webR;
+    }
+
+    /** Runs the current code in webR and shows its plots and console output. */
+    async run(): Promise<void> {
+      if (this.phase !== "idle") return;
+      const code = this.editor.hidden ? this.original : this.editor.value;
+      this.phase = "loading";
+      this.runButton.disabled = true;
+      this.root.classList.add("busy");
+
+      try {
+        const webR = await this.loadWebR();
+        this.phase = "running";
+        const startedAt = performance.now();
+        this.setStatus("Running the simulation…", startedAt);
+        const shelter = await new webR.Shelter();
+        try {
+          const result = await shelter.captureR(code, {
+            withAutoprint: true,
+            captureGraphics: { width: 1000, height: 440, pointsize: 18, bg: "white" },
+          });
+          const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+          this.showResult(result.output, result.images);
+          this.setStatus(`Finished in ${seconds}s. Run it again for a different random harvest.`);
+        } finally {
+          await shelter.purge();
+        }
+      } catch (error) {
+        this.showError(error);
+      } finally {
+        this.phase = "idle";
+        this.runButton.disabled = false;
+        this.root.classList.remove("busy");
+      }
+    }
+
+    /**
+     * Draws the captured plots and writes the console output.
+     * @param output Lines written to stdout and stderr, and conditions raised.
+     * @param images Plots captured from the canvas graphics device.
+     */
+    private showResult(output: { type: string; data: unknown }[], images: ImageBitmap[]): void {
+      this.plots.replaceChildren();
+      for (const image of images) {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        canvas.getContext("2d")!.drawImage(image, 0, 0);
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", "Plot produced by the R code");
+        this.plots.appendChild(canvas);
+      }
+      const lines = output
+        .map((item) => {
+          if (item.type === "stdout" || item.type === "stderr") return String(item.data);
+          const condition = item.data as { message?: unknown } | undefined;
+          return `${item.type}: ${condition?.message ?? ""}`;
+        })
+        .filter((line) => line.trim() !== "");
+      this.consoleOut.textContent = lines.join("\n");
+      this.consoleOut.hidden = lines.length === 0;
+      this.output.hidden = false;
+    }
+
+    /**
+     * Shows an error raised while loading webR or evaluating the code.
+     * @param error The thrown value.
+     */
+    private showError(error: unknown): void {
+      const message = error instanceof Error ? error.message : String(error);
+      this.setStatus("Something went wrong. See the message below.");
+      this.plots.replaceChildren();
+      this.consoleOut.textContent = message;
+      this.consoleOut.hidden = false;
+      this.output.hidden = false;
+    }
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-runner]")) {
+    new ModelRunner(root);
+  }
+</script>
+
+<style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .run {
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .run:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+
+  .small {
+    padding: 0.5rem 0.95rem;
+    font-size: 0.88rem;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .status {
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    flex-basis: 100%;
+    min-height: 1.4em;
+  }
+
+  .busy .status::before {
+    content: "";
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.5rem;
+    border: 2px solid var(--green);
+    border-right-color: transparent;
+    border-radius: 50%;
+    vertical-align: -0.05rem;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .code-view :global(pre) {
+    box-shadow: var(--shadow);
+    font-size: 0.82rem;
+  }
+
+  .code-edit {
+    display: block;
+    width: 100%;
+    min-height: 20rem;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height: 1.6;
+    padding: 1.1rem 1.25rem;
+    border: 1px solid var(--green);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    tab-size: 2;
+    white-space: pre;
+  }
+
+  .code-edit:focus {
+    outline: 2px solid var(--green-tint);
+  }
+
+  .output {
+    margin-top: 1rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem;
+    box-shadow: var(--shadow);
+  }
+
+  .plots :global(canvas) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .console {
+    margin-top: 0.75rem;
+    max-height: 12rem;
+    overflow: auto;
+    font-size: 0.8rem;
+    background: var(--paper) !important;
+    white-space: pre-wrap;
+  }
+
+  .note {
+    margin: 0.9rem 0 0;
+    font-size: 0.85rem;
+    color: var(--ink-faint);
+  }
+</style>
