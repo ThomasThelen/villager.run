@@ -60,7 +60,9 @@ wallets <- read.csv("results/market/resources.csv")
 final <- wallets[wallets$step == max(wallets$step), ]
 
 counts <- table(factor(final$quantity, levels = 0:max(final$quantity)))
-barplot(counts, xlab = "Wealth ($)", ylab = "Agents", col = "#2266b8", border = NA)
+barplot(counts, col = "#2266b8", border = NA, space = 0.1,
+        main = "Wealth after the last trade", xlab = "Wealth ($)",
+        ylab = "Agents")
 ```
 
 The distribution is skewed, with many agents at or near zero and a long tail of richer agents. It is close to the exponential (Boltzmann–Gibbs) distribution that statistical physics predicts for this kind of random exchange.
@@ -69,7 +71,9 @@ To follow one agent's wealth over time, filter on its wallet name.
 
 ```r
 first_wallet <- wallets[wallets$name == wallets$name[1], ]
-plot(quantity ~ step, data = first_wallet, type = "l", ylab = "Wealth ($)")
+plot(first_wallet$step, first_wallet$quantity, type = "l", lwd = 2,
+     col = "#2266b8", panel.first = grid(), main = "One agent's wealth",
+     xlab = "Step", ylab = "Wealth ($)")
 ```
 
 ## Try changing

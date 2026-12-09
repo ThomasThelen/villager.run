@@ -17,6 +17,8 @@ interface Scene {
   steps: number[];
   /** Canvas height as a fraction of its width. */
   aspect: number;
+  /** Returns the canvas height for a width, when it is not a fixed fraction of the width. */
+  heightFor?(width: number): number;
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void;
   caption(step: number): string;
   /** Draws a line chart of counts from the first step to the given position, when the scene has one. */
@@ -126,6 +128,121 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   ctx.fillText(text, x, y);
 }
 
+/** Pixel-art sprites drawn on a low-resolution canvas that is scaled up without smoothing. */
+class Pixel {
+  static readonly TILE = 12;
+  static readonly SICK_SKIN = "#b9d38a";
+  static readonly SHIRTS = ["#8b7d6b", "#6b7b8c", "#7a8b6f", "#9a7b6a", "#5f6b73"];
+  static readonly SKIN = ["#f1c27d", "#c68642", "#8d5524", "#ffdbac", "#e0ac69"];
+
+  /**
+   * Returns a stable number from 0 to 999 for a villager, used to vary skin and shirt colours.
+   * @param id The villager's identifier.
+   */
+  static hash(id: string): number {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000;
+    return h;
+  }
+
+  /**
+   * Fills one tile with grass, alternating between two shades.
+   * @param ctx Low-resolution drawing context.
+   * @param x Left edge of the tile.
+   * @param y Top edge of the tile.
+   * @param parity Even and odd values give the two shades.
+   */
+  static grass(ctx: CanvasRenderingContext2D, x: number, y: number, parity: number): void {
+    ctx.fillStyle = parity % 2 ? "#95c981" : "#9fd18b";
+    ctx.fillRect(x, y, Pixel.TILE, Pixel.TILE);
+  }
+
+  /**
+   * Draws one villager facing the viewer, inside a tile whose top-left corner is (x, y).
+   * @param ctx Low-resolution drawing context.
+   * @param x Left edge of the tile.
+   * @param y Top edge of the tile.
+   * @param hat Hat colour.
+   * @param id The villager's identifier.
+   * @param sick Whether the villager is drawn with a green face.
+   * @param stride Walking frame. 0 and 1 lift alternate legs and raise the body by a pixel, -1 is standing.
+   */
+  static villager(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    hat: string,
+    id: string,
+    sick: boolean,
+    stride: number,
+  ): void {
+    const h = Pixel.hash(id);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.fillRect(x + 3, y + 11, 6, 1);
+    ctx.fillStyle = "#2f3640";
+    ctx.fillRect(x + 4, y + 9, 1, stride === 0 ? 1 : 2);
+    ctx.fillRect(x + 7, y + 9, 1, stride === 1 ? 1 : 2);
+    const lift = stride >= 0 ? 1 : 0;
+    const px = (dx: number, dy: number, w: number, hh: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x + dx, y + dy - lift, w, hh);
+    };
+    px(3, 6, 6, 3, Pixel.SHIRTS[h % Pixel.SHIRTS.length]);
+    px(4, 4, 4, 2, sick ? Pixel.SICK_SKIN : Pixel.SKIN[Math.floor(h / 7) % Pixel.SKIN.length]);
+    px(5, 5, 1, 1, "#2f3640");
+    px(6, 5, 1, 1, "#2f3640");
+    px(2, 3, 8, 1, hat);
+    px(4, 1, 4, 2, hat);
+    px(4, 2, 4, 1, "rgba(0, 0, 0, 0.2)");
+  }
+
+  /**
+   * Draws a gravestone inside a tile whose top-left corner is (x, y).
+   * @param ctx Low-resolution drawing context.
+   * @param x Left edge of the tile.
+   * @param y Top edge of the tile.
+   */
+  static grave(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.fillRect(x + 3, y + 11, 6, 1);
+    ctx.fillStyle = "#9aa3ad";
+    ctx.fillRect(x + 4, y + 4, 4, 7);
+    ctx.fillRect(x + 5, y + 3, 2, 1);
+    ctx.fillStyle = "#6e7781";
+    ctx.fillRect(x + 5, y + 6, 2, 1);
+    ctx.fillRect(x + 4, y + 10, 4, 1);
+  }
+
+  /**
+   * Draws a stack of coins whose bottom-left corner is (x, y).
+   * @param ctx Low-resolution drawing context.
+   * @param x Left edge of the stack.
+   * @param y Bottom edge of the stack.
+   * @param height Height of the stack in pixels.
+   */
+  static coins(ctx: CanvasRenderingContext2D, x: number, y: number, height: number): void {
+    for (let i = 0; i < height; i++) {
+      ctx.fillStyle = i % 2 ? "#e0a526" : "#f2c14e";
+      ctx.fillRect(x, y - 1 - i, 3, 1);
+    }
+  }
+
+  /**
+   * Draws a low-resolution canvas scaled up without smoothing, as large as fits the given box and centred in it.
+   * @param ctx Drawing context of the visible canvas.
+   * @param low The low-resolution canvas.
+   * @param x Left edge of the box.
+   * @param y Top edge of the box.
+   * @param width Box width.
+   * @param height Box height.
+   */
+  static blit(ctx: CanvasRenderingContext2D, low: HTMLCanvasElement, x: number, y: number, width: number, height: number): void {
+    const scale = Math.min(width / low.width, height / low.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(low, x + (width - low.width * scale) / 2, y + (height - low.height * scale) / 2, low.width * scale, low.height * scale);
+  }
+}
+
 /** Villagers on a square grid of pixel-art tiles, with hats coloured by their hat, health status or group. */
 class GridScene implements Scene {
   static readonly TILE = 12;
@@ -140,9 +257,6 @@ class GridScene implements Scene {
     sick: "#d1495b",
     recovered: "#f2c14e",
   };
-  static readonly SICK_SKIN = "#b9d38a";
-  static readonly SHIRTS = ["#8b7d6b", "#6b7b8c", "#7a8b6f", "#9a7b6a", "#5f6b73"];
-  static readonly SKIN = ["#f1c27d", "#c68642", "#8d5524", "#ffdbac", "#e0ac69"];
 
   steps: number[];
   aspect = 1;
@@ -248,62 +362,12 @@ class GridScene implements Scene {
     return new Map((this.frames.get(step) ?? []).map((r) => [`${r.x},${r.y}`, r]));
   }
 
-  /**
-   * Returns a stable number from 0 to 999 for a villager, used to vary skin and shirt colours.
-   * @param id The villager's identifier.
-   */
-  private static hash(id: string): number {
-    let h = 0;
-    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000;
-    return h;
-  }
-
-  /**
-   * Draws one villager facing the viewer, inside a tile whose top-left corner is (x, y).
-   * @param ctx Low-resolution drawing context.
-   * @param x Left edge of the tile.
-   * @param y Top edge of the tile.
-   * @param hat Hat colour.
-   * @param id The villager's identifier.
-   * @param sick Whether the villager is drawn with a green face.
-   * @param stride Walking frame. 0 and 1 lift alternate legs and raise the body by a pixel, -1 is standing.
-   */
-  private static villager(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    hat: string,
-    id: string,
-    sick: boolean,
-    stride: number,
-  ): void {
-    const h = GridScene.hash(id);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
-    ctx.fillRect(x + 3, y + 11, 6, 1);
-    ctx.fillStyle = "#2f3640";
-    ctx.fillRect(x + 4, y + 9, 1, stride === 0 ? 1 : 2);
-    ctx.fillRect(x + 7, y + 9, 1, stride === 1 ? 1 : 2);
-    const lift = stride >= 0 ? 1 : 0;
-    const px = (dx: number, dy: number, w: number, hh: number, colour: string) => {
-      ctx.fillStyle = colour;
-      ctx.fillRect(x + dx, y + dy - lift, w, hh);
-    };
-    px(3, 6, 6, 3, GridScene.SHIRTS[h % GridScene.SHIRTS.length]);
-    px(4, 4, 4, 2, sick ? GridScene.SICK_SKIN : GridScene.SKIN[Math.floor(h / 7) % GridScene.SKIN.length]);
-    px(5, 5, 1, 1, "#2f3640");
-    px(6, 5, 1, 1, "#2f3640");
-    px(2, 3, 8, 1, hat);
-    px(4, 1, 4, 2, hat);
-    px(4, 2, 4, 1, "rgba(0, 0, 0, 0.2)");
-  }
-
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
     const tile = GridScene.TILE;
     const low = this.low.getContext("2d")!;
     for (let x = 1; x <= this.size; x++) {
       for (let y = 1; y <= this.size; y++) {
-        low.fillStyle = (x + y) % 2 ? "#95c981" : "#9fd18b";
-        low.fillRect((x - 1) * tile, (y - 1) * tile, tile, tile);
+        Pixel.grass(low, (x - 1) * tile, (y - 1) * tile, x + y);
       }
     }
     // Each villager is drawn on the way from its cell at this step to its cell at the next step.
@@ -330,7 +394,7 @@ class GridScene implements Scene {
     sprites.sort((p, q) => p.y - q.y);
     for (const sprite of sprites) {
       const value = sprite.row[this.column] ?? "";
-      GridScene.villager(low, sprite.x, sprite.y, this.hatColours.get(value)!, sprite.id, value === "sick", sprite.stride);
+      Pixel.villager(low, sprite.x, sprite.y, this.hatColours.get(value)!, sprite.id, value === "sick", sprite.stride);
     }
     const side = Math.min(width, height);
     ctx.imageSmoothingEnabled = false;
@@ -370,26 +434,28 @@ class GridScene implements Scene {
   }
 }
 
-/** Each village as a panel of agents, with bars for up to four resources. */
+/**
+ * Each village as a field of villagers on grass, with bars for up to four resources. Each villager keeps its place
+ * in its village, walks to a free place when it moves to another village and becomes a gravestone when it dies.
+ */
 class VillageScene implements Scene {
+  static readonly HEADER = 22;
+  static readonly BAR = 26;
   steps: number[];
   aspect: number;
-  private agents = new Map<string, Map<number, Row[]>>();
+  private places = new Map<number, Map<string, { village: number; slot: number; row: Row }>>();
   private resources = new Map<string, Map<number, Row[]>>();
   private resourceNames = new Map<string, string[]>();
-  private order = new Map<string, number>();
-  private capacity = 1;
   private resourceMax = 1;
   private byGender: boolean;
+  private cols: number;
+  private low = document.createElement("canvas");
 
   constructor(private recording: Recording) {
-    const all: Row[] = [];
+    const agents = recording.villages.map((v) => byStep(recording.agents.get(v) ?? []));
+    this.steps = sortedSteps(...agents);
+    this.byGender = recording.villages.some((v) => (recording.agents.get(v) ?? []).some((r) => r.gender in GENDER));
     for (const v of recording.villages) {
-      const rows = recording.agents.get(v) ?? [];
-      all.push(...rows);
-      const steps = byStep(rows);
-      this.agents.set(v, steps);
-      for (const list of steps.values()) this.capacity = Math.max(this.capacity, list.length);
       const resources = recording.resources.get(v) ?? [];
       const names = [...new Set(resources.map((r) => r.name))];
       if (names.length > 0 && names.length <= 4) {
@@ -398,112 +464,190 @@ class VillageScene implements Scene {
         for (const r of resources) this.resourceMax = Math.max(this.resourceMax, Number(r.quantity) || 0);
       }
     }
-    all.sort((a, b) => Number(a.step) - Number(b.step));
-    for (const r of all) if (!this.order.has(r.identifier)) this.order.set(r.identifier, this.order.size);
-    this.byGender = all.some((r) => r.gender in GENDER);
-    this.steps = sortedSteps(...this.agents.values());
-    this.aspect = recording.villages.length > 1 ? 0.62 : 0.7;
+    // A villager keeps its slot while it stays in a village. Arrivals take the lowest free slot.
+    const slots = recording.villages.map(() => new Map<string, number>());
+    let capacity = 1;
+    for (const step of this.steps) {
+      const here = new Map<string, { village: number; slot: number; row: Row }>();
+      agents.forEach((steps, village) => {
+        const list = steps.get(step) ?? [];
+        const present = new Set(list.map((r) => r.identifier));
+        const taken = slots[village];
+        for (const id of [...taken.keys()]) if (!present.has(id)) taken.delete(id);
+        const used = new Set(taken.values());
+        for (const row of list) {
+          if (!taken.has(row.identifier)) {
+            let slot = 0;
+            while (used.has(slot)) slot++;
+            used.add(slot);
+            taken.set(row.identifier, slot);
+          }
+          const slot = taken.get(row.identifier)!;
+          capacity = Math.max(capacity, slot + 1);
+          here.set(row.identifier, { village, slot, row });
+        }
+      });
+      this.places.set(step, here);
+    }
+    const n = recording.villages.length;
+    this.cols = Math.max(4, Math.ceil(Math.sqrt(capacity * (n > 1 ? 1 : 1.8))));
+    const rows = Math.ceil(capacity / this.cols);
+    this.low.width = (n * (this.cols + 1) - 1) * Pixel.TILE;
+    this.low.height = rows * Pixel.TILE;
+    this.aspect = this.low.height / this.low.width;
+  }
+
+  /**
+   * Returns the canvas height that fits the field at the given width plus the village names and resource bars.
+   * @param width Canvas width in CSS pixels.
+   */
+  heightFor(width: number): number {
+    return Math.round(width * this.aspect) + VillageScene.HEADER + this.barSpace() + 8;
+  }
+
+  /** Returns the height of the resource bars below the field. */
+  private barSpace(): number {
+    return this.resourceNames.size ? VillageScene.BAR * Math.max(...[...this.resourceNames.values()].map((v) => v.length)) : 0;
+  }
+
+  /**
+   * Returns the top-left corner of a slot on the low-resolution canvas.
+   * @param village Index of the village.
+   * @param slot Index of the slot in the village.
+   */
+  private corner(village: number, slot: number): [number, number] {
+    return [(village * (this.cols + 1) + (slot % this.cols)) * Pixel.TILE, Math.floor(slot / this.cols) * Pixel.TILE];
   }
 
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
-    const next = this.steps[Math.min(index + 1, this.steps.length - 1)];
-    const step = t < 0.5 ? this.steps[index] : next;
+    const tile = Pixel.TILE;
     const n = this.recording.villages.length;
-    const panel = width / n;
-    const barSpace = this.resourceNames.size ? 26 * Math.max(...[...this.resourceNames.values()].map((v) => v.length)) : 0;
-    const cols = Math.ceil(Math.sqrt(this.capacity * (panel / Math.max(1, height - 30 - barSpace))));
-    const rows = Math.ceil(this.capacity / cols);
-    const cell = Math.min((panel - 24) / cols, (height - 30 - barSpace) / rows);
-    this.recording.villages.forEach((village, i) => {
-      const x0 = i * panel + (panel - cell * cols) / 2;
-      const list = (this.agents.get(village)?.get(step) ?? [])
-        .slice()
-        .sort((a, b) => (this.order.get(a.identifier) ?? 0) - (this.order.get(b.identifier) ?? 0));
-      const living = list.filter(isAlive).length;
-      label(ctx, `${village} · ${living} living`, i * panel + panel / 2, 14, "center");
-      list.forEach((agent, k) => {
-        const cx = x0 + (k % cols) * cell + cell / 2;
-        const cy = 26 + Math.floor(k / cols) * cell + cell / 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, cell * 0.36, 0, Math.PI * 2);
-        if (isAlive(agent)) {
-          const health = Number(agent.health);
-          ctx.globalAlpha = Number.isFinite(health) ? 0.3 + 0.7 * Math.max(0, Math.min(1, health / 100)) : 1;
-          ctx.fillStyle = this.byGender ? (GENDER[agent.gender] ?? BLUE) : BLUE;
-        } else {
-          ctx.fillStyle = FAINT;
-        }
-        ctx.fill();
-        ctx.globalAlpha = 1;
+    const low = this.low.getContext("2d")!;
+    const rows = this.low.height / tile;
+    for (let v = 0; v < n; v++) {
+      for (let c = 0; c < this.cols; c++) {
+        for (let r = 0; r < rows; r++) Pixel.grass(low, (v * (this.cols + 1) + c) * tile, r * tile, c + r);
+      }
+      if (v > 0) {
+        low.fillStyle = "#d9c79e";
+        low.fillRect((v * (this.cols + 1) - 1) * tile, 0, tile, this.low.height);
+      }
+    }
+    const nextIndex = Math.min(index + 1, this.steps.length - 1);
+    const from = this.places.get(this.steps[index]) ?? new Map();
+    const to = this.places.get(this.steps[nextIndex]) ?? from;
+    const e = ease(t);
+    const sprites: { x: number; y: number; row: Row; id: string; stride: number }[] = [];
+    for (const id of new Set([...from.keys(), ...to.keys()])) {
+      const start = from.get(id);
+      const end = to.get(id);
+      if ((!start && t < 0.5) || (!end && t >= 0.5)) continue;
+      const a = start ?? end!;
+      const b = end ?? start!;
+      const [ax, ay] = this.corner(a.village, a.slot);
+      const [bx, by] = this.corner(b.village, b.slot);
+      const moving = ax !== bx || ay !== by;
+      sprites.push({
+        x: Math.round(lerp(ax, bx, e)),
+        y: Math.round(lerp(ay, by, e)),
+        row: t < 0.5 ? a.row : b.row,
+        id,
+        stride: moving && t > 0 && t < 1 ? Math.floor(t * 6) % 2 : -1,
       });
+    }
+    sprites.sort((p, q) => p.y - q.y);
+    for (const { x, y, row, id, stride } of sprites) {
+      if (!isAlive(row)) {
+        Pixel.grave(low, x, y);
+        continue;
+      }
+      const hat = this.byGender ? (GENDER[row.gender] ?? BLUE) : BLUE;
+      const health = Number(row.health);
+      Pixel.villager(low, x, y, hat, id, Number.isFinite(health) && health < 50, stride);
+    }
+
+    const header = VillageScene.HEADER;
+    const bars = this.barSpace();
+    const scale = Math.min(width / this.low.width, (height - header - bars - 8) / this.low.height);
+    const left = (width - this.low.width * scale) / 2;
+    Pixel.blit(ctx, this.low, left, header, this.low.width * scale, this.low.height * scale);
+    const panel = this.cols * tile * scale;
+    this.recording.villages.forEach((village, v) => {
+      const x0 = left + v * (this.cols + 1) * tile * scale;
+      const living = [...(t < 0.5 ? from : to).values()].filter((p) => p.village === v && isAlive(p.row)).length;
+      label(ctx, `${village} · ${living} living`, x0 + panel / 2, 15, "center");
       const names = this.resourceNames.get(village) ?? [];
       const before = this.resources.get(village)?.get(this.steps[index]) ?? [];
-      const after = this.resources.get(village)?.get(next) ?? before;
+      const after = this.resources.get(village)?.get(this.steps[nextIndex]) ?? before;
       names.forEach((name, k) => {
         const amount = (list: Row[]) => Number(list.find((r) => r.name === name)?.quantity ?? 0);
-        const quantity = Math.round(lerp(amount(before), amount(after), t));
-        const y = height - barSpace + k * 26 + 6;
-        const left = i * panel + 12;
-        const full = panel - 24;
+        const quantity = lerp(amount(before), amount(after), t);
+        const y = header + this.low.height * scale + 8 + k * VillageScene.BAR;
         ctx.fillStyle = EMPTY;
-        ctx.fillRect(left, y + 4, full, 8);
+        ctx.fillRect(x0, y + 8, panel, 8);
         ctx.fillStyle = "#e09f3e";
-        ctx.fillRect(left, y + 4, (full * Math.max(0, quantity)) / this.resourceMax, 8);
-        label(ctx, `${name} ${quantity}`, left, y);
+        ctx.fillRect(x0, y + 8, (panel * Math.max(0, quantity)) / this.resourceMax, 8);
+        label(ctx, `${name} ${Math.round(quantity)}`, x0, y + 4);
       });
     });
   }
 
   caption(step: number): string {
-    const parts = this.recording.villages.map((v) => {
-      const list = this.agents.get(v)?.get(step) ?? [];
-      return `${v} ${list.filter(isAlive).length}`;
-    });
+    const here = [...(this.places.get(step)?.values() ?? [])];
+    const parts = this.recording.villages.map((v, i) => `${v} ${here.filter((p) => p.village === i && isAlive(p.row)).length}`);
     return `living: ${parts.join(", ")}`;
   }
 }
 
-/** The distribution of resource quantities, one bar per quantity. */
-class WealthScene implements Scene {
+/** Villagers in a market, each with a stack of coins as tall as their wealth. */
+class MarketScene implements Scene {
+  static readonly CELL_W = 17;
+  static readonly CELL_H = 22;
   steps: number[];
-  aspect = 0.6;
+  aspect: number;
+  private ids: string[];
+  private wealth: Map<number, Map<string, number>>;
   private frames: Map<number, number[]>;
   private max: number;
+  private cols: number;
+  private low = document.createElement("canvas");
 
-  constructor(rows: Row[]) {
-    const steps = byStep(rows);
+  constructor(agents: Row[], resources: Row[]) {
+    const steps = byStep(resources);
     this.steps = sortedSteps(steps);
+    this.wealth = new Map([...steps].map(([s, list]) => [s, new Map(list.map((r) => [r.name, Number(r.quantity) || 0]))]));
     this.frames = new Map([...steps].map(([s, list]) => [s, list.map((r) => Number(r.quantity) || 0)]));
-    this.max = Math.max(1, ...rows.map((r) => Number(r.quantity) || 0));
-  }
-
-  /**
-   * Returns the number of resources at each quantity for one step.
-   * @param step A recorded step.
-   */
-  private histogram(step: number): number[] {
-    const counts = new Array(this.max + 1).fill(0);
-    for (const v of this.frames.get(step) ?? []) counts[Math.max(0, Math.min(this.max, Math.round(v)))]++;
-    return counts;
+    this.max = Math.max(1, ...resources.map((r) => Number(r.quantity) || 0));
+    const first = byStep(agents).get(sortedSteps(byStep(agents))[0]) ?? [];
+    this.ids = first.length ? first.map((r) => r.identifier) : [...new Set(resources.map((r) => r.name))];
+    this.cols = Math.max(4, Math.ceil(Math.sqrt(this.ids.length * 2)));
+    const rows = Math.ceil(this.ids.length / this.cols);
+    this.low.width = this.cols * MarketScene.CELL_W + 2;
+    this.low.height = rows * MarketScene.CELL_H + 2;
+    this.aspect = this.low.height / this.low.width;
   }
 
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
-    const before = this.histogram(this.steps[index]);
-    const after = this.histogram(this.steps[Math.min(index + 1, this.steps.length - 1)]);
-    const counts = before.map((c, i) => lerp(c, after[i], ease(t)));
-    const top = lerp(Math.max(...before, 1), Math.max(...after, 1), ease(t));
-    const base = height - 22;
-    const bar = (width - 20) / counts.length;
-    counts.forEach((c, i) => {
-      const h = ((base - 10) * c) / top;
-      ctx.fillStyle = BLUE;
-      ctx.fillRect(10 + i * bar + bar * 0.1, base - h, bar * 0.8, h);
+    const low = this.low.getContext("2d")!;
+    low.fillStyle = "#d9c79e";
+    low.fillRect(0, 0, this.low.width, this.low.height);
+    for (let x = 0; x < this.low.width; x += 6) {
+      for (let y = (x / 6) % 2 ? 3 : 0; y < this.low.height; y += 6) {
+        low.fillStyle = "#cfbb8f";
+        low.fillRect(x, y, 2, 1);
+      }
+    }
+    const before = this.wealth.get(this.steps[index]) ?? new Map();
+    const after = this.wealth.get(this.steps[Math.min(index + 1, this.steps.length - 1)]) ?? before;
+    const tallest = MarketScene.CELL_H - 3;
+    this.ids.forEach((id, i) => {
+      const x = 1 + (i % this.cols) * MarketScene.CELL_W;
+      const y = 1 + Math.floor(i / this.cols) * MarketScene.CELL_H;
+      const money = lerp(before.get(id) ?? 0, after.get(id) ?? 0, ease(t));
+      Pixel.villager(low, x, y + MarketScene.CELL_H - 13, BLUE, id, false, -1);
+      Pixel.coins(low, x + 12, y + MarketScene.CELL_H - 2, Math.round((tallest * money) / this.max));
     });
-    ctx.fillStyle = FAINT;
-    ctx.fillRect(10, base, width - 20, 1);
-    label(ctx, "0", 10, height - 6);
-    label(ctx, String(this.max), width - 10, height - 6, "right");
-    label(ctx, "quantity per resource", width / 2, height - 6, "center");
+    Pixel.blit(ctx, this.low, 0, 0, width, height);
   }
 
   caption(step: number): string {
@@ -522,6 +666,7 @@ class PathScene implements Scene {
   aspect = 0.75;
   private trails = new Map<string, { step: number; lat: number; lon: number }[]>();
   private bounds = { minLat: Infinity, maxLat: -Infinity, minLon: Infinity, maxLon: -Infinity };
+  private sprite = document.createElement("canvas");
 
   constructor(rows: Row[]) {
     for (const r of rows) {
@@ -536,6 +681,8 @@ class PathScene implements Scene {
       this.bounds.maxLon = Math.max(this.bounds.maxLon, lon);
     }
     for (const t of this.trails.values()) t.sort((a, b) => a.step - b.step);
+    this.sprite.width = Pixel.TILE;
+    this.sprite.height = Pixel.TILE;
     this.steps = sortedSteps(byStep(rows));
   }
 
@@ -554,8 +701,10 @@ class PathScene implements Scene {
     const midLon = (b.minLon + b.maxLon) / 2;
     const midLat = (b.minLat + b.maxLat) / 2;
     const at = (p: { lat: number; lon: number }): [number, number] => [cx + (p.lon - midLon) * scale, cy - (p.lat - midLat) * scale];
+    ctx.fillStyle = "#eef6e8";
+    ctx.fillRect(0, 0, width, height);
     let colour = 0;
-    for (const trail of this.trails.values()) {
+    for (const [id, trail] of this.trails) {
       const shown = trail.filter((p) => p.step <= step);
       if (!shown.length) continue;
       const ahead = trail.find((p) => p.step > step && p.step <= nextStep);
@@ -572,10 +721,12 @@ class PathScene implements Scene {
       ctx.beginPath();
       ctx.arc(...at(shown[0]), 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.beginPath();
-      ctx.arc(...at(shown[shown.length - 1]), 5, 0, Math.PI * 2);
-      ctx.fill();
+      const [hx, hy] = at(shown[shown.length - 1]);
+      const sprite = this.sprite.getContext("2d")!;
+      sprite.clearRect(0, 0, Pixel.TILE, Pixel.TILE);
+      Pixel.villager(sprite, 0, 0, COLOURS[(colour - 1) % COLOURS.length], id, false, ahead && t > 0 && t < 1 ? Math.floor(t * 4) % 2 : -1);
+      const size = Pixel.TILE * 4;
+      Pixel.blit(ctx, this.sprite, hx - size / 2, hy - size + 4, size, size);
     }
   }
 
@@ -679,7 +830,7 @@ export class ModelPlayer {
     this.scene = null;
     if (this.kind === "grid" && GridScene.accepts(firstAgents)) this.scene = new GridScene(firstAgents);
     if (this.kind === "path" && PathScene.accepts(firstAgents)) this.scene = new PathScene(firstAgents);
-    if (this.kind === "wealth" && firstResources.length) this.scene = new WealthScene(firstResources);
+    if (this.kind === "wealth" && firstResources.length) this.scene = new MarketScene(firstAgents, firstResources);
     if (this.kind === "villages" && recording.agents.size) this.scene = new VillageScene(recording);
     if (!this.scene || this.scene.steps.length === 0) return false;
     this.root.hidden = false;
@@ -749,8 +900,8 @@ export class ModelPlayer {
     const t = drawn - index;
     const ratio = window.devicePixelRatio || 1;
     const width = this.canvas.clientWidth;
-    const height = Math.round(width * scene.aspect);
-    scene.draw(ModelPlayer.prepare(this.canvas, width, scene.aspect, ratio), width, height, index, t);
+    const height = scene.heightFor ? scene.heightFor(width) : Math.round(width * scene.aspect);
+    scene.draw(ModelPlayer.prepare(this.canvas, width, height / Math.max(1, width), ratio), width, height, index, t);
     this.chartWrap.hidden = !scene.chart;
     if (scene.chart) {
       const chartWidth = this.chartCanvas.clientWidth;

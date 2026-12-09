@@ -100,6 +100,14 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
   import type { WebR } from "webr";
   import { ModelPlayer, type SceneKind } from "../scripts/player";
 
+  // Sets the base graphics parameters of every plot to match the site: horizontal axis labels, no box,
+  // grey axes and dark titles in the regular font weight.
+  const PLOT_THEME = `setHook("before.plot.new", function() par(
+    las = 1, bty = "n", tcl = -0.25, mgp = c(2.6, 0.6, 0),
+    fg = "#818b98", col = "#1f2328", col.axis = "#59636e", col.lab = "#1f2328",
+    col.main = "#1f2328", font.main = 1, cex.main = 1.1
+  ), "replace")`;
+
   type Phase = "idle" | "loading" | "running";
 
   class ModelRunner {
@@ -302,6 +310,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
         try {
           // Results from an earlier run are removed so that the player cannot show them.
           await webR.evalRVoid('unlink("results", recursive = TRUE)');
+          await webR.evalRVoid(PLOT_THEME);
           const result = await shelter.captureR(code, {
             withAutoprint: true,
             captureGraphics: { width: 1000, height: Number(this.root.dataset.plotHeight), pointsize: 18, bg: "white" },

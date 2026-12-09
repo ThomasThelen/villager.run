@@ -100,8 +100,10 @@ like_share <- function(d) {
 }
 
 by_step <- sapply(split(agents, agents$step), like_share)
-plot(as.numeric(names(by_step)), by_step, type = "b", pch = 19, col = "#2266b8",
-     xlab = "Step", ylab = "Same-hat neighbours", ylim = c(0.4, 1))
+plot(as.numeric(names(by_step)), by_step, type = "b", pch = 19, lwd = 2,
+     col = "#2266b8", ylim = c(0.4, 1), panel.first = grid(),
+     main = "How sorted the village is", xlab = "Step",
+     ylab = "Same-hat neighbours")
 ```
 
 ## Try changing

@@ -108,8 +108,14 @@ The new columns appear in `agents.csv` like the built-in ones.
 
 ```r
 path <- read.csv("results/long_beach/agents.csv")
-plot(latitude ~ longitude, data = path, type = "l", asp = 1)
-points(path$longitude[1], path$latitude[1], pch = 19, col = "#2266b8")
+plot(path$longitude, path$latitude, type = "l", asp = 1, lwd = 1.5,
+     col = "#2266b8", panel.first = grid(), main = "The walk from the pier",
+     xlab = "", ylab = "")
+points(path$longitude[1], path$latitude[1], pch = 19, cex = 1.5, col = "grey40")
+points(tail(path$longitude, 1), tail(path$latitude, 1), pch = 19, cex = 1.5,
+       col = "#d1495b")
+legend("topright", c("start", "end"), pch = 19, col = c("grey40", "#d1495b"),
+       bty = "n")
 ```
 
 To draw the walk on a map, install the leaflet package and pass the same data frame to it.

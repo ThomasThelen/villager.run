@@ -55,9 +55,11 @@ agents <- read.csv("results/smithville/agents.csv")
 living <- aggregate(alive ~ step, data = agents, FUN = sum)
 everyone <- aggregate(alive ~ step, data = agents, FUN = length)
 
-plot(everyone, type = "s", col = "grey50", ylab = "Agents")
-lines(living, type = "s", col = "#2266b8", lwd = 2)
-legend("topleft", c("ever born", "living"), col = c("grey50", "#2266b8"), lwd = c(1, 2))
+plot(everyone$step, everyone$alive, type = "s", lwd = 2, col = "grey60", panel.first = grid(),
+     main = "Smithville's population", xlab = "Step", ylab = "Agents")
+lines(living, type = "s", col = "#2266b8", lwd = 2.5)
+legend("topleft", c("ever born", "living"), col = c("grey60", "#2266b8"),
+       lwd = c(2, 2.5), bty = "n")
 ```
 
 ## Try changing

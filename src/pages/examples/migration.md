@@ -75,12 +75,14 @@ table(step = b$step, gender = b$gender)
 The same counts as stacked bars show each village filling with one group as the other leaves.
 
 ```r
-par(mfrow = c(1, 2))
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
 colours <- c(female = "#d1495b", male = "#2266b8")
-barplot(t(table(a$step, a$gender)), col = colours, border = NA,
-        main = "village_a", xlab = "Step", ylab = "Agents")
-barplot(t(table(b$step, b$gender)), col = colours, border = NA,
-        main = "village_b", xlab = "Step", legend.text = TRUE)
+barplot(t(table(a$step, a$gender)), col = colours, border = NA, space = 0.15,
+        ylim = c(0, 24), main = "village_a", xlab = "Step", ylab = "Agents")
+legend("top", names(colours), fill = colours, border = NA, horiz = TRUE,
+       bty = "n")
+barplot(t(table(b$step, b$gender)), col = colours, border = NA, space = 0.15,
+        ylim = c(0, 24), main = "village_b", xlab = "Step")
 ```
 
 ## Try changing

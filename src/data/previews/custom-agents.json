@@ -1,7 +1,7 @@
 {
-  "seconds": 3.6,
+  "seconds": 3.5,
   "files": {
-    "results/long_beach/agents.csv": "\"age\",\"alive\",\"father_id\",\"first_name\",\"gender\",\"health\",\"identifier\",\"last_name\",\"mother_id\",\"partner\",\"profession\",\"latitude\",\"longitude\",\"step\"\n0,TRUE,NA,\"Lewis\",NA,100,\"47d44a55-fab2-423f-b9d2-eb36bba43aff\",NA,NA,NA,NA,33.8765761331682,-118.044085051446,1\n",
+    "results/long_beach/agents.csv": "\"age\",\"alive\",\"father_id\",\"first_name\",\"gender\",\"health\",\"identifier\",\"last_name\",\"mother_id\",\"partner\",\"profession\",\"latitude\",\"longitude\",\"step\"\n0,TRUE,NA,\"Lewis\",NA,100,\"58d88d64-78b0-4a53-b2ee-4c02fd8a49aa\",NA,NA,NA,NA,33.8765761331682,-118.044085051446,1\n",
     "results/long_beach/resources.csv": "X1,X2\n"
   }
 }

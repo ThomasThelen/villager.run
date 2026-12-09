@@ -49,10 +49,6 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
     </div>
     <section class="run" id="run-it">
       <h2>Run it</h2>
-      <p>
-        This runs all of the code on this page in your browser, replays the simulation step by step from the files it
-        wrote, and draws the plots. Press Edit code to try one of the changes above.
-      </p>
       <RunnableModel
         code={code}
         showCode={false}
@@ -63,9 +59,6 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
       />
     </section>
     <aside class="foot">
-      <p>
-        Using this model in your research? <a href="/cite/">Cite villager</a> so others can find it.
-      </p>
       <a class="btn btn-ghost" href={`/examples/${next.slug}/`}>Next: {next.title} →</a>
     </aside>
   </article>
@@ -105,13 +98,9 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
     border-top: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     gap: 1rem;
   }
 
-  .foot p {
-    margin: 0;
-    color: var(--text-muted);
-  }
 </style>

@@ -49,7 +49,7 @@ daily_life <- function(current_state, previous_state, model_data,
 ```r
 set.seed(1)
 riverside <- village$new("riverside", initial_condition, daily_life)
-simulation$new(365, list(riverside))$run_model()
+simulation$new(150, list(riverside))$run_model()
 ```
 
 ## Analyse
@@ -62,10 +62,12 @@ corn <- read.csv("results/riverside/resources.csv")
 
 population <- aggregate(alive ~ step, data = agents, FUN = sum)
 
-par(mfrow = c(2, 1), mar = c(4, 4, 1, 1))
-plot(population, type = "s", ylab = "Living villagers")
-abline(h = 20, lty = 2)
-plot(quantity ~ step, data = corn, type = "l", ylab = "Corn in store")
+par(mfrow = c(2, 1), mar = c(4, 4, 2, 1))
+plot(population$step, population$alive, type = "s", lwd = 2, col = "#2266b8", panel.first = grid(),
+     main = "Living villagers", xlab = "Step", ylab = "")
+abline(h = 20, lty = 2, col = "grey40")
+plot(corn$step, corn$quantity, type = "l", lwd = 2, col = "#e09f3e",
+     panel.first = grid(), main = "Corn in store", xlab = "Step", ylab = "")
 ```
 
 The dashed line marks 20 villagers, the number the average harvest can feed.
