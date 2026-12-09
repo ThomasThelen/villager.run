@@ -740,6 +740,141 @@ class PathScene implements Scene {
   }
 }
 
+/**
+ * Builds a view of a run from its CSV files.
+ * @param kind The view to build.
+ * @param files CSV text keyed by path, where each path ends in village/agents.csv or village/resources.csv.
+ * @return The view, or null when the files contain nothing it can show.
+ */
+function buildScene(kind: SceneKind, files: Map<string, string>): Scene | null {
+  const recording: Recording = { villages: [], agents: new Map(), resources: new Map() };
+  for (const [path, text] of files) {
+    const parts = path.split("/");
+    const village = parts[parts.length - 2];
+    const table = parts[parts.length - 1];
+    if (!recording.villages.includes(village)) recording.villages.push(village);
+    if (table === "agents.csv") recording.agents.set(village, parseCsv(text));
+    if (table === "resources.csv") recording.resources.set(village, parseCsv(text));
+  }
+  recording.villages.sort();
+  const firstAgents = recording.agents.get(recording.villages[0]) ?? [];
+  const firstResources = recording.resources.get(recording.villages[0]) ?? [];
+  let scene: Scene | null = null;
+  if (kind === "grid" && GridScene.accepts(firstAgents)) scene = new GridScene(firstAgents);
+  if (kind === "path" && PathScene.accepts(firstAgents)) scene = new PathScene(firstAgents);
+  if (kind === "wealth" && firstResources.length) scene = new MarketScene(firstAgents, firstResources);
+  if (kind === "villages" && recording.agents.size) scene = new VillageScene(recording);
+  return scene && scene.steps.length ? scene : null;
+}
+
+/**
+ * Sizes a canvas for its displayed size and the device pixel ratio, and returns its cleared drawing context.
+ * The canvas is only resized when its size changes, because resizing reallocates its pixels on every frame.
+ * @param canvas The canvas to draw on.
+ * @param width Displayed width in CSS pixels.
+ * @param height Displayed height in CSS pixels.
+ * @param setWidth Whether to set the displayed width, for a canvas whose width CSS does not set.
+ */
+function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: number, setWidth = false): CanvasRenderingContext2D {
+  const ratio = window.devicePixelRatio || 1;
+  if (setWidth && canvas.style.width !== `${width}px`) canvas.style.width = `${width}px`;
+  if (canvas.style.height !== `${height}px`) canvas.style.height = `${height}px`;
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  return ctx;
+}
+
+/** Plays a recorded run once on a canvas that fits inside its parent element, without controls. */
+export class Reel {
+  private scene: Scene | null = null;
+  private frame: number | undefined;
+  private position = 0;
+  private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /**
+   * @param canvas The canvas to draw on. It is drawn as large as fits its parent element.
+   * @param caption The element that shows the step and the scene's caption.
+   */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private caption: HTMLElement,
+  ) {}
+
+  /**
+   * Builds the view from the CSV files of a run and draws its first step.
+   * @param kind The view to draw.
+   * @param files CSV text keyed by path, as for buildScene.
+   * @return False when the files contain nothing this view can show.
+   */
+  load(kind: SceneKind, files: Map<string, string>): boolean {
+    this.pause();
+    this.scene = buildScene(kind, files);
+    this.position = 0;
+    this.draw();
+    return this.scene !== null;
+  }
+
+  /**
+   * Plays from the current position to the last step.
+   * @param seconds The time the whole run takes to play.
+   * @param ended Called when the last step is drawn.
+   */
+  play(seconds: number, ended: () => void): void {
+    const scene = this.scene;
+    if (!scene) return;
+    this.pause();
+    const last = scene.steps.length - 1;
+    if (this.position >= last) this.position = 0;
+    const perSecond = Math.max(1, last / seconds);
+    let previous = performance.now();
+    const tick = (now: number) => {
+      // The elapsed time is capped so that returning to a hidden tab does not skip ahead.
+      const elapsed = Math.min(0.1, (now - previous) / 1000);
+      previous = now;
+      this.position = Math.min(last, this.position + elapsed * perSecond);
+      this.draw();
+      if (this.position >= last) {
+        this.frame = undefined;
+        ended();
+        return;
+      }
+      this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  /** Stops playback at the current position. */
+  pause(): void {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+  }
+
+  /** Draws the current position again, for when the parent element changes size. */
+  draw(): void {
+    const scene = this.scene;
+    const box = this.canvas.parentElement!;
+    if (!scene) {
+      prepareCanvas(this.canvas, box.clientWidth, box.clientHeight, true);
+      this.caption.textContent = "";
+      return;
+    }
+    const drawn = this.reduceMotion ? Math.floor(this.position) : this.position;
+    const index = Math.floor(drawn);
+    // The canvas keeps the scene's shape and is as large as fits the parent element.
+    const aspect = (scene.heightFor ? scene.heightFor(box.clientWidth) : box.clientWidth * scene.aspect) / Math.max(1, box.clientWidth);
+    const width = Math.floor(Math.min(box.clientWidth, box.clientHeight / aspect));
+    const height = scene.heightFor ? scene.heightFor(width) : Math.round(width * scene.aspect);
+    scene.draw(prepareCanvas(this.canvas, width, height, true), width, height, index, drawn - index);
+    const step = scene.steps[Math.round(this.position)];
+    this.caption.textContent = `step ${step} of ${scene.steps[scene.steps.length - 1]} · ${scene.caption(step)}`;
+  }
+}
+
 /** Replays a recorded run on a canvas with play, pause and a step slider. */
 export class ModelPlayer {
   private canvas: HTMLCanvasElement;
@@ -816,24 +951,8 @@ export class ModelPlayer {
    */
   private build(files: Map<string, string>): boolean {
     this.stop();
-    const recording: Recording = { villages: [], agents: new Map(), resources: new Map() };
-    for (const [path, text] of files) {
-      const parts = path.split("/");
-      const village = parts[parts.length - 2];
-      const table = parts[parts.length - 1];
-      if (!recording.villages.includes(village)) recording.villages.push(village);
-      if (table === "agents.csv") recording.agents.set(village, parseCsv(text));
-      if (table === "resources.csv") recording.resources.set(village, parseCsv(text));
-    }
-    recording.villages.sort();
-    const firstAgents = recording.agents.get(recording.villages[0]) ?? [];
-    const firstResources = recording.resources.get(recording.villages[0]) ?? [];
-    this.scene = null;
-    if (this.kind === "grid" && GridScene.accepts(firstAgents)) this.scene = new GridScene(firstAgents);
-    if (this.kind === "path" && PathScene.accepts(firstAgents)) this.scene = new PathScene(firstAgents);
-    if (this.kind === "wealth" && firstResources.length) this.scene = new MarketScene(firstAgents, firstResources);
-    if (this.kind === "villages" && recording.agents.size) this.scene = new VillageScene(recording);
-    if (!this.scene || this.scene.steps.length === 0) return false;
+    this.scene = buildScene(this.kind, files);
+    if (!this.scene) return false;
     this.root.hidden = false;
     this.scrub.max = String(this.scene.steps.length - 1);
     this.show(0);
@@ -899,16 +1018,14 @@ export class ModelPlayer {
     this.position = position;
     const index = Math.floor(drawn);
     const t = drawn - index;
-    const ratio = window.devicePixelRatio || 1;
     const width = this.canvas.clientWidth;
     const height = scene.heightFor ? scene.heightFor(width) : Math.round(width * scene.aspect);
-    scene.draw(ModelPlayer.prepare(this.canvas, width, height / Math.max(1, width), ratio), width, height, index, t);
+    scene.draw(prepareCanvas(this.canvas, width, height), width, height, index, t);
     this.chartWrap.hidden = !scene.chart;
     if (scene.chart) {
       const chartWidth = this.chartCanvas.clientWidth;
-      const aspect = Math.min(height, Math.round(chartWidth * 0.8)) / Math.max(1, chartWidth);
-      const chart = ModelPlayer.prepare(this.chartCanvas, chartWidth, aspect, ratio);
-      scene.chart(chart, chartWidth, Math.round(chartWidth * aspect), index, t);
+      const chartHeight = Math.min(height, Math.round(chartWidth * 0.8));
+      scene.chart(prepareCanvas(this.chartCanvas, chartWidth, chartHeight), chartWidth, chartHeight, index, t);
     }
     const nearest = Math.round(position);
     if (nearest !== this.shownIndex) {
@@ -920,26 +1037,5 @@ export class ModelPlayer {
         : `step ${step} of ${scene.steps[scene.steps.length - 1]}`;
       this.stats.textContent = `${where} · ${scene.caption(step)}`;
     }
-  }
-
-  /**
-   * Sizes a canvas for its displayed width and the device pixel ratio, and returns its cleared drawing context.
-   * The canvas is only resized when its size changes, because resizing reallocates its pixels on every frame.
-   * @param canvas The canvas to draw on.
-   * @param width Displayed width in CSS pixels.
-   * @param aspect Height as a fraction of the width.
-   * @param ratio Device pixel ratio.
-   */
-  private static prepare(canvas: HTMLCanvasElement, width: number, aspect: number, ratio: number): CanvasRenderingContext2D {
-    const height = Math.round(width * aspect);
-    if (canvas.style.height !== `${height}px`) canvas.style.height = `${height}px`;
-    const pixelWidth = Math.round(width * ratio);
-    const pixelHeight = Math.round(height * ratio);
-    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-    const ctx = canvas.getContext("2d")!;
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    return ctx;
   }
 }

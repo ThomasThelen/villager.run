@@ -1,69 +1,70 @@
 ---
 import Base from "../layouts/Base.astro";
 import HeroSim from "../components/HeroSim.astro";
-import RunnableModel from "../components/RunnableModel.astro";
-import { examples, links, structuredData } from "../data/site";
-import outbreak from "../models/outbreak.R?raw";
-import outbreakPreview from "../data/previews/outbreak.json";
+import { Code } from "astro:components";
+import Slideshow from "../components/Slideshow.astro";
+import Sprite from "../components/Sprite.astro";
+import { examples, structuredData } from "../data/site";
 
 const install = `install.packages("villager")`;
 
-const model = outbreak.trimEnd();
-
-// The model file is shown as cards, split where each of these lines starts.
-const starts = ["initial_condition <-", "outbreak <-", "town <-"].map((s) => model.indexOf(`\n${s}`) + 1);
-const pieces = [0, ...starts].map((from, i) => model.slice(from, starts[i] ?? model.length).trim());
-const chunks = [
+const parts = [
   {
-    title: "1. Describe the residents",
-    html: "<code>resident</code> extends villager's <code>agent</code> class with a position, a health status and a count of days in that status. Every field it declares is recorded at each step.",
-    code: pieces[0],
-    column: 1 as const,
-    order: 1,
+    sprite: "villager" as const,
+    title: "Agents",
+    body: "Villagers with an age, gender and health, plus any fields you add by subclassing <code>agent</code>.",
   },
   {
-    title: "2. Fill the village",
-    html: "<code>initial_condition</code> runs once. It places 90 villagers at random on a 15 by 15 grid and makes three of them sick.",
-    code: pieces[1],
-    column: 1 as const,
-    order: 2,
+    sprite: "corn" as const,
+    title: "Resources",
+    body: "Named quantities, such as corn or coins, that a village grows and uses up.",
   },
   {
-    title: "4. Run it",
-    html: "The simulation runs for 40 steps and writes every villager's position and status to <code>results/town/agents.csv</code>. The village above replays that file.",
-    code: pieces[3],
-    column: 1 as const,
-    order: 4,
+    sprite: "village" as const,
+    title: "Villages",
+    body: "An initial condition that sets up the population, and model functions that run at every step.",
   },
   {
-    title: "3. Write the rules",
-    html: "<code>outbreak</code> runs every step. Each villager steps to a free neighbouring cell. Healthy villagers next to sick ones may catch the illness, the sick recover after five steps, and immunity lasts ten.",
-    code: pieces[2],
-    column: 2 as const,
-    order: 3,
+    sprite: "table" as const,
+    title: "Simulations",
+    body: "Run the villages for a number of steps and write every agent and resource to CSV after each one.",
   },
 ];
 
-const features = [
-  {
-    title: "Write models in plain R",
-    body: "No new language or GUI to learn. Use any R package inside a model, from random number generators to spatial libraries.",
-  },
-  {
-    title: "Every step is recorded",
-    body: "Agent and resource states are written to CSV after every time step, ready for dplyr, ggplot2 or a spreadsheet.",
-  },
-  {
-    title: "Several villages at once",
-    body: "Give each village its own population and rules, and move agents and resources between them.",
-  },
-  {
-    title: "Extend what you need",
-    body: "Subclass agents, resources or the data writer to add properties or write output somewhere other than CSV.",
-  },
-];
+const farm = `library(villager)
+
+# Runs once. Ten villagers and a store of corn.
+initial_condition <- function(current_state, model_data,
+                              agent_mgr, resource_mgr) {
+  for (i in 1:10) {
+    agent_mgr$add_agent(agent$new(health = 100))
+  }
+  corn <- resource$new(name = "corn", quantity = 20)
+  resource_mgr$add_resource(corn)
+}
+
+# Runs every step. The field grows corn, and each
+# villager eats one cob or goes hungry.
+eat <- function(current_state, previous_state, model_data,
+                agent_mgr, resource_mgr) {
+  corn <- resource_mgr$get_resource("corn")
+  corn$quantity <- corn$quantity + 8
+  for (person in agent_mgr$get_living_agents()) {
+    if (corn$quantity > 0) {
+      corn$quantity <- corn$quantity - 1
+    } else {
+      person$health <- person$health - 10
+    }
+  }
+}
+
+farm <- village$new("farm", initial_condition, eat)
+simulation$new(30, list(farm))$run_model()`;
+
+// The slideshow starts with the examples whose replays change the most on screen.
+const order = ["segregation", "wealth-exchange", "carrying-capacity", "migration", "epidemic", "population-growth", "custom-agents"];
+const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filter(Boolean);
 ---
-
 <Base structuredData={structuredData.package}>
   <section class="hero">
     <div class="wrap hero-grid">
@@ -78,44 +79,42 @@ const features = [
         </div>
         <div class="ctas">
           <a class="btn btn-primary" href="/get-started/">Get started</a>
-          <a class="btn btn-ghost" href="#try">Try it in your browser</a>
+          <a class="btn btn-ghost" href="/examples/epidemic/">Try it in your browser</a>
         </div>
       </div>
       <HeroSim />
     </div>
   </section>
 
-  <section class="section section-alt" id="try">
-    <div class="wrap">
-      <div class="section-head">
-        <div class="eyebrow">Edit, run, watch</div>
-        <h2>An outbreak in the village</h2>
-        <p class="lede">
-          Ninety villagers wander around the village and three of them are sick. Blue hats are healthy, red hats are
-          sick and yellow hats have recovered. The illness spreads between neighbours, and immunity wears off, so it
-          comes back in waves. Run the model, watch it spread, then change <code>infection</code> or
-          <code>immune_days</code> and run it again.
-        </p>
-      </div>
-      <RunnableModel code={model} playback="grid" preview={outbreakPreview} chunks={chunks} />
-      <p class="after-code">
-        <a href="/examples/">More example models →</a>
-      </p>
-    </div>
-  </section>
-
   <section class="section">
-    <div class="wrap">
-      <div class="features">
-        {
-          features.map((f) => (
-            <div class="feature">
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
-            </div>
-          ))
-        }
+    <div class="wrap split">
+      <div>
+        <h2>Agents, resources and villages</h2>
+        <p class="lede">
+          A villager model is a set of villages. Each village has a population of agents, a store of resources and
+          a set of R functions that update them at every step.
+        </p>
+        <ul class="parts">
+          {
+            parts.map((part) => (
+              <li>
+                <Sprite kind={part.sprite} />
+                <div>
+                  <h3>{part.title}</h3>
+                  <p set:html={part.body} />
+                </div>
+              </li>
+            ))
+          }
+        </ul>
       </div>
+      <figure class="code-card">
+        <figcaption>
+          <span>farm.R</span>
+          <span>A complete model</span>
+        </figcaption>
+        <Code code={farm} lang="r" theme="github-light" />
+      </figure>
     </div>
   </section>
 
@@ -123,25 +122,16 @@ const features = [
     <div class="wrap">
       <div class="section-head row">
         <div>
-          <div class="eyebrow">Examples</div>
-          <h2>Learn from working models</h2>
+          <h2>Models built with villager</h2>
+          <p class="lede">
+            Each of these replays a run of an example model. Open one to read how it works and run it in your browser.
+          </p>
         </div>
         <a class="btn btn-ghost" href="/examples/">All examples →</a>
       </div>
-      <div class="cards">
-        {
-          examples.slice(0, 3).map((e) => (
-            <a class="card" href={`/examples/${e.slug}/`}>
-              <h3>{e.title}</h3>
-              <p>{e.summary}</p>
-              <span class="more">Read the example →</span>
-            </a>
-          ))
-        }
-      </div>
+      <Slideshow slides={slides} />
     </div>
   </section>
-
 </Base>
 
 <style>
@@ -220,84 +210,74 @@ const features = [
     flex-wrap: wrap;
   }
 
-  .after-code {
-    margin-top: 1.5rem;
-    font-weight: 600;
-  }
-
-  .features {
+  .split {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 3.5rem;
+    align-items: center;
   }
 
   @media (max-width: 900px) {
-    .features {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 560px) {
-    .features {
+    .split {
       grid-template-columns: minmax(0, 1fr);
+      gap: 2.5rem;
     }
   }
 
-  .feature {
-    border-top: 2px solid var(--accent);
-    padding-top: 1rem;
+  .parts {
+    list-style: none;
+    padding: 0;
+    margin: 2rem 0 0;
+    display: grid;
+    gap: 1.25rem;
   }
 
-  .feature h3 {
+  .parts li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .parts h3 {
     font-size: 1.1rem;
+    margin-bottom: 0.2rem;
   }
 
-  .feature p {
+  .parts p {
     color: var(--text-muted);
     font-size: 0.95rem;
     margin: 0;
   }
 
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-
-  @media (max-width: 900px) {
-    .cards {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .card {
-    display: flex;
-    flex-direction: column;
+  .code-card {
+    margin: 0;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 1.5rem;
-    text-decoration: none;
-    color: var(--text);
-    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
-  }
-
-  .card:hover {
-    color: var(--text);
-    border-color: var(--accent);
     box-shadow: var(--shadow);
-    transform: translateY(-2px);
+    overflow: hidden;
   }
 
-  .card p {
+  .code-card figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+    font-size: 0.85rem;
     color: var(--text-muted);
-    font-size: 0.95rem;
-    flex: 1;
   }
 
-  .more {
-    color: var(--accent);
-    font-weight: 600;
-    font-size: 0.92rem;
+  .code-card figcaption span:first-child {
+    font-family: var(--mono);
+    color: var(--text);
+  }
+
+  .code-card :global(pre) {
+    border: 0;
+    border-radius: 0;
+    font-size: 0.8rem;
   }
 </style>

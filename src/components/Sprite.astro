@@ -1,0 +1,75 @@
+---
+// Pixel-art icons on a 12 by 12 grid, drawn in the style of the villagers in the site's animations.
+interface Props {
+  kind: "villager" | "corn" | "village" | "table";
+  size?: number;
+}
+
+const { kind, size = 48 } = Astro.props;
+
+// Each rectangle is [x, y, width, height, colour].
+type Rect = [number, number, number, number, string];
+
+const shadow = "rgba(0, 0, 0, 0.18)";
+const sprites: Record<Props["kind"], Rect[]> = {
+  villager: [
+    [3, 11, 6, 1, shadow],
+    [4, 9, 1, 2, "#2f3640"],
+    [7, 9, 1, 2, "#2f3640"],
+    [3, 6, 6, 3, "#8b7d6b"],
+    [4, 4, 4, 2, "#f1c27d"],
+    [5, 5, 1, 1, "#2f3640"],
+    [6, 5, 1, 1, "#2f3640"],
+    [2, 3, 8, 1, "#2266b8"],
+    [4, 1, 4, 2, "#2266b8"],
+    [4, 2, 4, 1, "rgba(0, 0, 0, 0.2)"],
+  ],
+  corn: [
+    [3, 11, 6, 1, shadow],
+    [5, 9, 2, 2, "#3d9970"],
+    [5, 2, 2, 7, "#f2c14e"],
+    [5, 3, 1, 1, "#e0a526"],
+    [6, 5, 1, 1, "#e0a526"],
+    [5, 7, 1, 1, "#e0a526"],
+    [3, 6, 2, 1, "#3d9970"],
+    [2, 5, 1, 1, "#3d9970"],
+    [7, 7, 2, 1, "#3d9970"],
+    [9, 6, 1, 1, "#3d9970"],
+    [5, 1, 2, 1, "#9fd18b"],
+  ],
+  village: [
+    [1, 11, 10, 1, shadow],
+    [5, 2, 2, 1, "#d1495b"],
+    [4, 3, 4, 1, "#d1495b"],
+    [3, 4, 6, 1, "#d1495b"],
+    [2, 5, 8, 1, "#b23a4b"],
+    [3, 6, 6, 5, "#e8d8b0"],
+    [5, 8, 2, 3, "#8b5e3c"],
+    [7, 7, 1, 1, "#2266b8"],
+    [4, 7, 1, 1, "#2266b8"],
+  ],
+  table: [
+    [2, 11, 8, 1, shadow],
+    [2, 1, 8, 10, "#ffffff"],
+    [2, 1, 8, 2, "#2266b8"],
+    [3, 4, 6, 1, "#d0d7de"],
+    [3, 6, 6, 1, "#d0d7de"],
+    [3, 8, 6, 1, "#d0d7de"],
+    [5, 3, 1, 7, "#d0d7de"],
+    [2, 10, 8, 1, "#818b98"],
+    [9, 1, 1, 10, "#818b98"],
+  ],
+};
+---
+
+<svg
+  class="sprite"
+  width={size}
+  height={size}
+  viewBox="0 0 12 12"
+  shape-rendering="crispEdges"
+  aria-hidden="true"
+  focusable="false"
+>
+  {sprites[kind].map(([x, y, w, h, fill]) => <rect x={x} y={y} width={w} height={h} fill={fill} />)}
+</svg>

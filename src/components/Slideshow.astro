@@ -1,0 +1,371 @@
+---
+import type { ExampleSummary } from "../data/site";
+
+interface Props {
+  slides: ExampleSummary[];
+}
+
+const { slides } = Astro.props;
+---
+
+<div class="slideshow" role="region" aria-roledescription="carousel" aria-label="Example models" data-slideshow>
+  <div class="stage">
+    <div class="box" data-box>
+      <canvas data-reel aria-hidden="true"></canvas>
+    </div>
+    <p class="reel-caption" data-reel-caption></p>
+  </div>
+  <div class="info">
+    <div class="slides" aria-live="off" data-slides>
+      {
+        slides.map((s, i) => (
+          <div
+            class="slide"
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${i + 1} of ${slides.length}`}
+            hidden={i !== 0}
+            data-slide={s.slug}
+            data-kind={s.animation}
+          >
+            <p class="count">
+              {i + 1} / {slides.length}
+            </p>
+            <h3>{s.title}</h3>
+            <p class="summary">{s.summary}</p>
+            <a class="open" href={`/examples/${s.slug}/`}>
+              Open the example →
+            </a>
+          </div>
+        ))
+      }
+    </div>
+    <div class="controls">
+      <button type="button" class="arrow" data-prev aria-label="Previous model">←</button>
+      <div class="dots">
+        {
+          slides.map((s, i) => (
+            <button type="button" class="dot" data-dot={i} aria-label={`Show ${s.title}`} aria-current={i === 0 ? "true" : undefined} />
+          ))
+        }
+      </div>
+      <button type="button" class="arrow" data-next aria-label="Next model">→</button>
+      <button type="button" class="pause" data-pause>Pause</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { Reel, type SceneKind } from "../scripts/player";
+
+  /** Shows one example model at a time and replays its recorded run, moving on to the next when the replay ends. */
+  class Slideshow {
+    static readonly REPLAY_SECONDS = 9;
+    static readonly HOLD_MS = 2500;
+
+    private slides: HTMLElement[];
+    private dots: HTMLButtonElement[];
+    private pauseButton: HTMLButtonElement;
+    private live: HTMLElement;
+    private reel: Reel;
+    private recordings = new Map<string, Promise<Map<string, string>>>();
+    private index = 0;
+    /** Whether replays play and the next slide follows on its own. */
+    private autoplay = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    private visible = false;
+    private ready = false;
+    private hold: number | undefined;
+
+    /**
+     * Connects the slideshow to its controls and starts it once it scrolls into view.
+     * @param root The element with the data-slideshow attribute.
+     */
+    constructor(private root: HTMLElement) {
+      this.slides = [...root.querySelectorAll<HTMLElement>("[data-slide]")];
+      this.dots = [...root.querySelectorAll<HTMLButtonElement>("[data-dot]")];
+      this.pauseButton = root.querySelector("[data-pause]")!;
+      this.live = root.querySelector("[data-slides]")!;
+      this.reel = new Reel(root.querySelector("[data-reel]")!, root.querySelector("[data-reel-caption]")!);
+      root.querySelector("[data-prev]")!.addEventListener("click", () => this.go(this.index - 1));
+      root.querySelector("[data-next]")!.addEventListener("click", () => this.go(this.index + 1));
+      this.dots.forEach((dot, i) => dot.addEventListener("click", () => this.go(i)));
+      this.pauseButton.addEventListener("click", () => this.setAutoplay(!this.autoplay));
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft") this.go(this.index - 1);
+        if (event.key === "ArrowRight") this.go(this.index + 1);
+      });
+      this.showPauseLabel();
+      new ResizeObserver(() => this.reel.draw()).observe(root.querySelector("[data-box]")!);
+      new IntersectionObserver((entries) => {
+        this.visible = entries[0].isIntersecting;
+        if (!this.visible) {
+          this.reel.pause();
+          window.clearTimeout(this.hold);
+        } else if (!this.ready) {
+          this.show(0);
+        } else {
+          this.playCurrent();
+        }
+      }).observe(root);
+    }
+
+    /**
+     * Moves to a slide when a visitor asks for it, and announces its title to screen readers.
+     * @param index The slide's position, wrapping around at either end.
+     */
+    private go(index: number): void {
+      this.live.setAttribute("aria-live", "polite");
+      this.show(index);
+    }
+
+    /**
+     * Shows a slide and loads its recording.
+     * @param index The slide's position, wrapping around at either end.
+     */
+    private show(index: number): void {
+      window.clearTimeout(this.hold);
+      this.reel.pause();
+      this.index = (index + this.slides.length) % this.slides.length;
+      this.slides.forEach((slide, i) => (slide.hidden = i !== this.index));
+      this.dots.forEach((dot, i) => (i === this.index ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current")));
+      const slide = this.slides[this.index];
+      const shown = this.index;
+      this.ready = false;
+      this.recording(slide.dataset.slide!)
+        .then((files) => {
+          if (shown !== this.index) return;
+          this.ready = this.reel.load(slide.dataset.kind as SceneKind, files);
+          this.playCurrent();
+        })
+        .catch(() => {
+          if (shown !== this.index) return;
+          this.root.querySelector("[data-reel-caption]")!.textContent = "This recording could not be loaded.";
+        });
+      this.recording(this.slides[(this.index + 1) % this.slides.length].dataset.slide!).catch(() => undefined);
+    }
+
+    /**
+     * Returns the CSV files of an example's recorded run, downloading them once.
+     * @param slug The example's slug.
+     */
+    private recording(slug: string): Promise<Map<string, string>> {
+      if (!this.recordings.has(slug)) {
+        const request = fetch(`/recordings/${slug}.json`)
+          .then((response) => {
+            if (!response.ok) throw new Error(`${response.status}`);
+            return response.json() as Promise<Record<string, string>>;
+          })
+          .then((files) => new Map(Object.entries(files)));
+        request.catch(() => this.recordings.delete(slug));
+        this.recordings.set(slug, request);
+      }
+      return this.recordings.get(slug)!;
+    }
+
+    /** Plays the current slide's replay when autoplay is on and the slideshow is on screen. */
+    private playCurrent(): void {
+      if (!this.autoplay || !this.visible || !this.ready) return;
+      this.reel.play(Slideshow.REPLAY_SECONDS, () => {
+        this.hold = window.setTimeout(() => this.show(this.index + 1), Slideshow.HOLD_MS);
+      });
+    }
+
+    /**
+     * Turns autoplay on or off.
+     * @param on Whether replays play and the next slide follows on its own.
+     */
+    private setAutoplay(on: boolean): void {
+      this.autoplay = on;
+      this.showPauseLabel();
+      if (on) {
+        this.playCurrent();
+      } else {
+        this.reel.pause();
+        window.clearTimeout(this.hold);
+      }
+    }
+
+    private showPauseLabel(): void {
+      this.pauseButton.textContent = this.autoplay ? "Pause" : "Play";
+    }
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-slideshow]")) new Slideshow(root);
+</script>
+
+<style>
+  .slideshow {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  @media (max-width: 860px) {
+    .slideshow {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.25rem;
+    background: var(--bg-subtle);
+    border-right: 1px solid var(--border);
+  }
+
+  @media (max-width: 860px) {
+    .stage {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  .box {
+    height: 440px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 860px) {
+    .box {
+      height: auto;
+      aspect-ratio: 1;
+      max-height: 70vh;
+    }
+  }
+
+  .box canvas {
+    display: block;
+    border-radius: 6px;
+  }
+
+  .reel-caption {
+    margin: 0;
+    min-height: 1.5em;
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .info {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 2rem 2rem 1.5rem;
+  }
+
+  .count {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.5rem;
+  }
+
+  .slide h3 {
+    font-size: 1.6rem;
+  }
+
+  .summary {
+    color: var(--text-muted);
+  }
+
+  .open {
+    font-weight: 600;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .controls button {
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .arrow {
+    width: 2.4rem;
+    height: 2.4rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 1rem;
+  }
+
+  .arrow:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .dots {
+    display: flex;
+    gap: 0.1rem;
+  }
+
+  .dot {
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .dot::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--border);
+    transition: background 0.15s, transform 0.15s;
+  }
+
+  @media (max-width: 480px) {
+    .info {
+      padding: 1.5rem 1.25rem 1.25rem;
+    }
+
+    .dot {
+      width: 1.1rem;
+    }
+  }
+
+  .dot:hover::before {
+    background: var(--text-faint);
+  }
+
+  .dot[aria-current="true"]::before {
+    background: var(--accent);
+    transform: scale(1.3);
+  }
+
+  .pause {
+    margin-left: auto;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text-muted);
+    font-size: 0.88rem !important;
+    font-weight: 600;
+  }
+
+  .pause:hover {
+    color: var(--text);
+    border-color: var(--text-faint);
+  }
+</style>
