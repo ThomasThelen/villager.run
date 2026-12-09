@@ -166,5 +166,5 @@ sim <- simulation$new(365, list(riverside), writer = writer)
 
 - Work through the [examples](/examples/). Each one is a complete model with its analysis.
 - Read the [reference manual](https://cran.r-project.org/web/packages/villager/villager.pdf) for every class and method.
-- Ask questions or report bugs in [GitHub issues](https://github.com/zizroc/villager/issues).
+- Ask questions or report bugs in <a href="https://github.com/zizroc/villager/issues" target="_blank" rel="noopener">GitHub issues</a>.
 - If villager helps your research, please [cite the paper](/cite/).
