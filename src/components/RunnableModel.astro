@@ -23,6 +23,7 @@ interface Chunk {
 
 const { code, showCode = true, devVersion = false, playback, plotHeight = 440, preview, chunks } = Astro.props;
 const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column === c)) : [];
+const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
 <div
@@ -39,6 +40,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     <button type="button" class="btn btn-primary run" data-run>
       <span aria-hidden="true">▶</span> Run in your browser
     </button>
+    <button type="button" class="btn btn-ghost small" data-stop hidden>Stop</button>
     <button type="button" class="btn btn-ghost small" data-edit>Edit code</button>
     <button type="button" class="btn btn-ghost small" data-reset>Reset</button>
     <span class="status" data-status role="status" aria-live="polite"></span>
@@ -54,6 +56,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       <div class="loading" data-loading hidden>
         <p data-loading-text></p>
         <div class="bar" data-bar><div class="fill" data-fill></div></div>
+        <button type="button" class="btn btn-ghost small" data-stop>Stop</button>
       </div>
     </div>
     <div class="chart" data-chart-wrap hidden>
@@ -88,7 +91,12 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       )
     }
   </div>
-  <textarea class="code-edit" data-editor spellcheck="false" aria-label="R code" hidden>{code}</textarea>
+  <textarea class="code-edit" data-editor spellcheck="false" aria-label="R code" aria-describedby={hintId} hidden
+    >{code}</textarea
+  >
+  <p class="editor-hint" id={hintId} data-editor-hint hidden>
+    Tab indents the line. Press Esc and then Tab to move out of the editor. Ctrl+Enter or ⌘+Enter runs the code.
+  </p>
 
   <div class="output" data-output hidden>
     <div class="plots" data-plots></div>
@@ -111,6 +119,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
   type Phase = "idle" | "loading" | "running";
 
   class ModelRunner {
+    static readonly EXTRA_SECONDS = 5;
     private root: HTMLElement;
     private runButton: HTMLButtonElement;
     private editButton: HTMLButtonElement;
@@ -131,6 +140,12 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     private webR: Promise<WebR> | null = null;
     private phase: Phase = "idle";
     private timer: number | undefined;
+    private stopButtons: HTMLButtonElement[];
+    private hint: HTMLElement;
+    /** Increased by each run and each stop. A run whose number is no longer current has been stopped. */
+    private generation = 0;
+    /** Whether the next Tab moves focus out of the editor instead of indenting. */
+    private tabLeaves = false;
 
     /**
      * Connects the runner to its buttons, editor and output elements.
@@ -153,14 +168,18 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       this.player = kind ? new ModelPlayer(root.querySelector("[data-player]")!, kind) : null;
       const preview = root.dataset.preview ? JSON.parse(root.dataset.preview) : null;
       this.preview = preview ? new Map(Object.entries(preview.files)) : null;
-      this.expectedSeconds = preview?.seconds ?? null;
+      // Visitors' browsers run slower than the headless browser that measured the run times.
+      this.expectedSeconds = preview ? preview.seconds + ModelRunner.EXTRA_SECONDS : null;
       this.loading = root.querySelector("[data-loading]");
+      this.stopButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-stop]")];
+      this.hint = root.querySelector("[data-editor-hint]")!;
       this.showPreview();
       root.querySelector("[data-start]")?.addEventListener("click", () => this.run());
 
       this.runButton.addEventListener("click", () => this.run());
       this.editButton.addEventListener("click", () => this.startEditing());
       this.resetButton.addEventListener("click", () => this.reset());
+      for (const button of this.stopButtons) button.addEventListener("click", () => this.stop());
       this.editor.addEventListener("keydown", (event) => this.onEditorKey(event));
     }
 
@@ -175,6 +194,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       this.editor.style.height = this.view.hidden ? "28rem" : `${this.view.offsetHeight}px`;
       this.view.hidden = true;
       this.editor.hidden = false;
+      this.hint.hidden = false;
       this.editButton.hidden = true;
       this.editor.focus();
     }
@@ -184,6 +204,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       if (this.phase !== "idle") return;
       this.editor.value = this.original;
       this.editor.hidden = true;
+      this.hint.hidden = true;
       this.view.hidden = this.root.dataset.showCode === undefined;
       this.editButton.hidden = false;
       this.showPreview();
@@ -193,13 +214,20 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
 
     /**
      * Inserts two spaces for Tab and runs the code for Ctrl+Enter or Cmd+Enter.
+     * After Esc, the next Tab moves focus out of the editor, so keyboard users are not kept in it.
      * @param event The keydown event from the editor.
      */
     private onEditorKey(event: KeyboardEvent): void {
+      if (event.key === "Escape") {
+        this.tabLeaves = true;
+        return;
+      }
+      const leave = this.tabLeaves;
+      this.tabLeaves = false;
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         this.run();
-      } else if (event.key === "Tab" && !event.shiftKey) {
+      } else if (event.key === "Tab" && !event.shiftKey && !leave) {
         event.preventDefault();
         this.editor.setRangeText("  ", this.editor.selectionStart, this.editor.selectionEnd, "end");
       }
@@ -263,29 +291,35 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
      */
     private loadWebR(): Promise<WebR> {
       if (!this.webR) {
-        this.webR = (async () => {
-          const startedAt = performance.now();
-          this.setStatus("Downloading R. This only happens once per visit and can take a little while…", startedAt);
-          this.showProgress("Downloading R…", null);
+        this.setStatus("Downloading R. This only happens once per visit and can take a little while…", performance.now());
+        this.showProgress("Downloading R…", null);
+        // Messages from a load that was stopped are not shown.
+        const current = () => this.webR === promise;
+        const promise: Promise<WebR> = (async () => {
           const { WebR } = await import("webr");
           const webR = new WebR();
           await webR.init();
           if (this.devVersion) {
-            this.setStatus("Installing the development version of villager…", performance.now());
-            this.showProgress("Installing villager…", null);
+            if (current()) {
+              this.setStatus("Installing the development version of villager…", performance.now());
+              this.showProgress("Installing villager…", null);
+            }
             await webR.evalRVoid(
               'webr::install("villager", repos = c("https://zizroc.r-universe.dev", "https://repo.r-wasm.org"), quiet = TRUE)',
             );
           } else {
-            this.setStatus("Installing villager from CRAN…", performance.now());
-            this.showProgress("Installing villager…", null);
+            if (current()) {
+              this.setStatus("Installing villager from CRAN…", performance.now());
+              this.showProgress("Installing villager…", null);
+            }
             await webR.installPackages(["villager"], { quiet: true });
           }
           return webR;
         })();
+        this.webR = promise;
         // A failed load is discarded so that the next click tries again.
-        this.webR.catch(() => {
-          this.webR = null;
+        promise.catch(() => {
+          if (current()) this.webR = null;
         });
       }
       return this.webR;
@@ -295,13 +329,17 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     async run(): Promise<void> {
       if (this.phase !== "idle") return;
       const code = this.editor.hidden ? this.original : this.editor.value;
+      const generation = ++this.generation;
+      const stopped = () => generation !== this.generation;
       this.phase = "loading";
       this.runButton.disabled = true;
+      for (const button of this.stopButtons) button.hidden = false;
       this.player?.busy();
       this.root.classList.add("busy");
 
       try {
         const webR = await this.loadWebR();
+        if (stopped()) return;
         this.phase = "running";
         const startedAt = performance.now();
         this.setStatus("Running the simulation…", startedAt);
@@ -315,6 +353,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
             withAutoprint: true,
             captureGraphics: { width: 1000, height: Number(this.root.dataset.plotHeight), pointsize: 18, bg: "white" },
           });
+          if (stopped()) return;
           const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
           this.hideProgress();
           this.showResult(result.output, result.images);
@@ -325,17 +364,40 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
             block: "nearest",
           });
         } finally {
-          await shelter.purge();
+          if (!stopped()) await shelter.purge();
         }
       } catch (error) {
+        if (stopped()) return;
         this.hideProgress();
         this.showError(error);
         this.showPreview();
       } finally {
-        this.phase = "idle";
-        this.runButton.disabled = false;
-        this.root.classList.remove("busy");
+        if (!stopped()) this.finishRun();
       }
+    }
+
+    /** Returns the buttons and the phase to their state between runs. */
+    private finishRun(): void {
+      this.phase = "idle";
+      this.runButton.disabled = false;
+      for (const button of this.stopButtons) button.hidden = true;
+      this.root.classList.remove("busy");
+    }
+
+    /**
+     * Stops the current run by shutting down webR, because webR cannot interrupt R without cross-origin isolation.
+     * The next run starts a new webR, which loads R and villager from the browser cache.
+     */
+    private stop(): void {
+      if (this.phase === "idle") return;
+      this.generation++;
+      const pending = this.webR;
+      this.webR = null;
+      pending?.then((webR) => webR.close()).catch(() => undefined);
+      this.hideProgress();
+      this.finishRun();
+      this.showPreview();
+      this.setStatus("Stopped. R starts again on the next run.");
     }
 
     /**
@@ -394,6 +456,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       this.consoleOut.textContent = message;
       this.consoleOut.hidden = false;
       this.output.hidden = false;
+      this.output.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }
 
@@ -475,6 +538,16 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     box-shadow: var(--shadow);
     tab-size: 2;
     white-space: pre;
+  }
+
+  .editor-hint {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .editor-hint[hidden] {
+    display: none;
   }
 
   .code-edit:focus {
@@ -587,6 +660,10 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
 
   .loading[hidden] {
     display: none;
+  }
+
+  .loading .btn {
+    background: var(--card);
   }
 
   .loading p {

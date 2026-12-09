@@ -6,11 +6,14 @@ interface Props {
   title?: string;
   description?: string;
   citationMeta?: boolean;
+  /** A schema.org object written into the page as JSON-LD. */
+  structuredData?: object;
 }
 
 const {
   title,
   citationMeta = false,
+  structuredData,
   description = "villager is an open-source R package for building and running agent-based models. Write agents, resources and model logic as plain R functions.",
 } = Astro.props;
 
@@ -40,6 +43,12 @@ const nav = [
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL("/og.png", Astro.site)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="An isometric pixel-art village beside the words Agent-based models for R" />
+    <meta name="twitter:card" content="summary_large_image" />
+    {structuredData && <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />}
     {
       citationMeta && (
         <Fragment>

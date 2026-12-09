@@ -801,6 +801,7 @@ export class ModelPlayer {
     if (!this.build(files)) return;
     this.root.classList.add("preview");
     if (this.start) this.start.hidden = false;
+    this.show(0);
   }
 
   /** Hides the start button while a run is in progress. */
@@ -914,7 +915,10 @@ export class ModelPlayer {
       this.shownIndex = nearest;
       this.scrub.value = String(nearest);
       const step = scene.steps[nearest];
-      this.stats.textContent = `step ${step} of ${scene.steps[scene.steps.length - 1]} · ${scene.caption(step)}`;
+      const where = this.root.classList.contains("preview")
+        ? "starting state"
+        : `step ${step} of ${scene.steps[scene.steps.length - 1]}`;
+      this.stats.textContent = `${where} · ${scene.caption(step)}`;
     }
   }
 

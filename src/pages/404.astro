@@ -1,0 +1,34 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Page not found" description="There is no page at this address on villager.run.">
+  <div class="wrap page">
+    <div class="eyebrow">404</div>
+    <h1>Page not found</h1>
+    <p class="lede">There is no page at this address. It may have moved, or the link may have a typo.</p>
+    <div class="ctas">
+      <a class="btn btn-primary" href="/">Home</a>
+      <a class="btn btn-ghost" href="/get-started/">Get started</a>
+      <a class="btn btn-ghost" href="/examples/">Examples</a>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .page {
+    padding-top: 5rem;
+    padding-bottom: 7rem;
+  }
+
+  .lede {
+    max-width: 36rem;
+  }
+
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+</style>

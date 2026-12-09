@@ -22,6 +22,53 @@ export const citation = {
 }`,
 };
 
+const authors = [
+  { "@type": "Person", givenName: "Thomas", familyName: "Thelen" },
+  { "@type": "Person", givenName: "Marcus", familyName: "Thomson" },
+  { "@type": "Person", givenName: "Gerardo", familyName: "Aldana" },
+  { "@type": "Person", givenName: "Toni", familyName: "Gonzalez" },
+];
+
+const paper = {
+  "@type": "ScholarlyArticle",
+  "@id": links.doi,
+  headline: "villager: A framework for designing and executing agent-based models in R",
+  author: authors,
+  datePublished: "2022-11-10",
+  sameAs: links.paper,
+  isPartOf: {
+    "@type": "PublicationIssue",
+    issueNumber: "79",
+    isPartOf: {
+      "@type": "PublicationVolume",
+      volumeNumber: "7",
+      isPartOf: { "@type": "Periodical", name: "Journal of Open Source Software", issn: "2475-9066" },
+    },
+  },
+  pagination: "4562",
+};
+
+/** Schema.org descriptions of the package and its paper, written into pages as JSON-LD. */
+export const structuredData = {
+  package: {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    name: "villager",
+    description:
+      "An open-source R package for building and running agent-based models, with agents, resources and model logic written as plain R functions.",
+    url: "https://villager.run/",
+    codeRepository: links.github,
+    programmingLanguage: { "@type": "ComputerLanguage", name: "R" },
+    runtimePlatform: "R",
+    license: "https://spdx.org/licenses/MIT.html",
+    author: authors,
+    sameAs: [links.cran, links.github],
+    citation: paper,
+    keywords: ["agent-based modeling", "agent-based model", "simulation", "R package"],
+  },
+  paper: { "@context": "https://schema.org", ...paper, about: { "@type": "SoftwareSourceCode", name: "villager", url: "https://villager.run/" } },
+};
+
 export interface ExampleSummary {
   slug: string;
   title: string;
@@ -33,28 +80,28 @@ export interface ExampleSummary {
 export const examples: ExampleSummary[] = [
   {
     slug: "carrying-capacity",
-    title: "Carrying capacity",
+    title: "Carrying capacity model",
     animation: "villages",
     summary:
       "A village eats from a shared corn store. When the harvest can't feed everyone, health drops and the population settles at what the land supports.",
   },
   {
     slug: "population-growth",
-    title: "Births and deaths",
+    title: "Population growth model",
     animation: "villages",
     summary:
-      "Agents are created and removed while the simulation runs. Two are born on even days and one dies on odd days.",
+      "A birth and death model. Agents are created and removed while the simulation runs, with two born on even days and one dying on odd days.",
   },
   {
     slug: "wealth-exchange",
-    title: "Wealth exchange",
+    title: "Boltzmann wealth model",
     animation: "wealth",
     summary:
-      "Everyone starts with $10 and gives $1 to a random neighbour each step. Equal starting wealth turns into a skewed distribution.",
+      "The random wealth exchange model. Everyone starts with $10 and gives $1 to a random neighbour each step, and equal starting wealth turns into a skewed distribution.",
   },
   {
     slug: "custom-agents",
-    title: "Agents with locations",
+    title: "Random walk with custom agents",
     animation: "path",
     summary:
       "Subclass the agent class to add latitude and longitude, then track a random walk across a map.",
@@ -69,9 +116,16 @@ export const examples: ExampleSummary[] = [
   },
   {
     slug: "segregation",
-    title: "Segregation by hat colour",
+    title: "Schelling's segregation model",
     animation: "grid",
     summary:
       "Schelling's classic model with villagers in blue and orange hats. Mild preferences about neighbours sort the village into blocks.",
+  },
+  {
+    slug: "epidemic",
+    title: "SIRS epidemic model",
+    animation: "grid",
+    summary:
+      "An agent-based susceptible-infected-recovered model. An illness spreads between neighbours, and immunity wears off, so it comes back in waves.",
   },
 ];

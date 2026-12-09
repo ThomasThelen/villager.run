@@ -1,9 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import HeroSim from "../components/HeroSim.astro";
-import CiteBox from "../components/CiteBox.astro";
 import RunnableModel from "../components/RunnableModel.astro";
-import { examples, links } from "../data/site";
+import { examples, links, structuredData } from "../data/site";
 import outbreak from "../models/outbreak.R?raw";
 import outbreakPreview from "../data/previews/outbreak.json";
 
@@ -65,7 +64,7 @@ const features = [
 ];
 ---
 
-<Base>
+<Base structuredData={structuredData.package}>
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
@@ -143,22 +142,6 @@ const features = [
     </div>
   </section>
 
-  <section class="section" id="cite">
-    <div class="wrap cite-grid">
-      <div>
-        <div class="eyebrow">Citing villager</div>
-        <h2>Used villager in your research?</h2>
-        <p class="lede">
-          Please cite the paper. Citations are how the maintainers show that this work matters, and they help other
-          researchers find the package.
-        </p>
-        <p>
-          <a href="/cite/">More citation formats →</a>
-        </p>
-      </div>
-      <CiteBox />
-    </div>
-  </section>
 </Base>
 
 <style>
@@ -316,18 +299,5 @@ const features = [
     color: var(--accent);
     font-weight: 600;
     font-size: 0.92rem;
-  }
-
-  .cite-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
-    gap: 3rem;
-    align-items: start;
-  }
-
-  @media (max-width: 900px) {
-    .cite-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>

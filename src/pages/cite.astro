@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import CiteBox from "../components/CiteBox.astro";
-import { links } from "../data/site";
+import { links, structuredData } from "../data/site";
 
 const ris = `TY  - JOUR
 TI  - villager: A framework for designing and executing agent-based models in R
@@ -20,6 +20,7 @@ ER  - `;
 ---
 
 <Base
+  structuredData={structuredData.paper}
   title="Cite villager"
   description="How to cite the villager R package in publications. APA, BibTeX and RIS formats for the Journal of Open Source Software paper."
   citationMeta
@@ -48,13 +49,6 @@ ER  - `;
         <div data-copy>
           <pre class="plain small" data-copy-source>{ris}</pre>
         </div>
-
-        <h3>Mentioning the software</h3>
-        <p>
-          When you describe your methods, give the package version you used, which you can get with
-          <code>packageVersion("villager")</code>. For example, "Simulations were implemented with the villager
-          package (version 2.0.0; Thelen et al., 2022) in R."
-        </p>
       </aside>
     </div>
 

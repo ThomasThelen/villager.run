@@ -777,17 +777,28 @@
       if (this.stats.corn) this.stats.corn.textContent = String(this.corn);
     }
 
-    /** Runs the animation loop, advancing the simulation by the number of frames that the speed setting gives. */
+    /**
+     * Runs the animation loop, advancing the simulation by the number of frames that the speed setting gives.
+     * The loop stops while the canvas is out of view, so the page uses no processor time on it there.
+     */
     start(): void {
+      let frame: number | undefined;
       const tick = () => {
         if (!this.paused) {
           this.pending += this.settings.speed;
           for (; this.pending >= 1; this.pending--) this.update();
         }
         this.draw();
-        requestAnimationFrame(tick);
+        frame = requestAnimationFrame(tick);
       };
-      requestAnimationFrame(tick);
+      new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && frame === undefined) {
+          frame = requestAnimationFrame(tick);
+        } else if (!entry.isIntersecting && frame !== undefined) {
+          cancelAnimationFrame(frame);
+          frame = undefined;
+        }
+      }).observe(this.canvas);
     }
 
     /** Advances the simulation to mid-morning and draws one frame, for visitors who prefer reduced motion. */
