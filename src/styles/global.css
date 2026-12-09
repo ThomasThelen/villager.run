@@ -203,6 +203,43 @@ pre {
   margin-top: 2.5rem;
 }
 
+.prose .toc {
+  margin: 0 0 2.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.prose .toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: 2rem;
+}
+
+@media (max-width: 560px) {
+  .prose .toc ul {
+    columns: 1;
+  }
+}
+
+.prose .toc li {
+  margin: 0;
+  padding: 0.15rem 0;
+  break-inside: avoid;
+}
+
+.prose .toc a {
+  text-decoration: none;
+}
+
+.prose h2[id],
+.prose h3[id] {
+  scroll-margin-top: 5rem;
+}
+
 .prose h3 {
   margin-top: 2rem;
 }

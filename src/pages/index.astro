@@ -12,17 +12,17 @@ const parts = [
   {
     sprite: "villager" as const,
     title: "Agents",
-    body: "Villagers with an age, gender and health, plus any fields you add by subclassing <code>agent</code>.",
+    body: "Agents that have an age, gender, health, and can be extended.",
   },
   {
     sprite: "corn" as const,
     title: "Resources",
-    body: "Named quantities, such as corn or coins, that a village grows and uses up.",
+    body: "Values such as an amount of corn, number of coins, or any generic quantity.",
   },
   {
     sprite: "village" as const,
     title: "Villages",
-    body: "An initial condition that sets up the population, and model functions that run at every step.",
+    body: "Aggregate collections of agents and initial conditions.",
   },
   {
     sprite: "table" as const,
@@ -91,8 +91,7 @@ const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filte
       <div>
         <h2>Agents, resources and villages</h2>
         <p class="lede">
-          A villager model is a set of villages. Each village has a population of agents, a store of resources and
-          a set of R functions that update them at every step.
+          The villager framework uses villages, agents, and resources.
         </p>
         <ul class="parts">
           {
