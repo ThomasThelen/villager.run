@@ -1,5 +1,6 @@
 ---
 import Base from "./Base.astro";
+import RunnableModel from "../components/RunnableModel.astro";
 import { examples } from "../data/site";
 
 interface Props {
@@ -10,6 +11,17 @@ const { frontmatter } = Astro.props;
 const index = examples.findIndex((e) => e.slug === frontmatter.slug);
 const example = examples[index];
 const next = examples[(index + 1) % examples.length];
+
+// The runner gets every R code block on the page except those whose fence is marked "norun".
+const sources = import.meta.glob<string>("../pages/examples/*.md", { query: "?raw", import: "default", eager: true });
+const markdown = sources[`../pages/examples/${frontmatter.slug}.md`] ?? "";
+const code = [...markdown.matchAll(/^```r([^\n]*)\n([\s\S]*?)^```/gm)]
+  .filter((block) => !block[1].includes("norun"))
+  .map((block) => block[2])
+  .join("\n");
+
+const previews = import.meta.glob<Record<string, string>>("../data/previews/*.json", { import: "default", eager: true });
+const preview = previews[`../data/previews/${frontmatter.slug}.json`];
 ---
 
 <Base title={example.title} description={example.summary}>
@@ -19,17 +31,15 @@ const next = examples[(index + 1) % examples.length];
       <div class="eyebrow">Example</div>
       <h1>{example.title}</h1>
       <p class="lede">{example.summary}</p>
-      <div class="tags">
-        {example.concepts.map((c) => <span class="tag">{c}</span>)}
-        {example.devOnly && <span class="tag tag-ochre">Development version</span>}
-      </div>
+      <a class="jump" href="#run-it">Run this example in your browser ↓</a>
     </header>
     {
       example.devOnly && (
         <div class="callout">
           <p>
-            This example uses the village manager, which isn't in the CRAN release yet. Install the development
-            version with <code>remotes::install_github("zizroc/villager")</code>.
+            This example uses the village manager, which isn't in the CRAN release yet. The runner below installs the
+            development version. To run it on your own computer, install it with
+            <code>remotes::install_github("zizroc/villager")</code>.
           </p>
         </div>
       )
@@ -37,6 +47,21 @@ const next = examples[(index + 1) % examples.length];
     <div class="prose">
       <slot />
     </div>
+    <section class="run" id="run-it">
+      <h2>Run it</h2>
+      <p>
+        This runs all of the code on this page in your browser, replays the simulation step by step from the files it
+        wrote, and draws the plots. Press Edit code to try one of the changes above.
+      </p>
+      <RunnableModel
+        code={code}
+        showCode={false}
+        devVersion={example.devOnly}
+        playback={example.animation}
+        plotHeight={600}
+        preview={preview}
+      />
+    </section>
     <aside class="foot">
       <p>
         Using this model in your research? <a href="/cite/">Cite villager</a> so others can find it.
@@ -55,24 +80,29 @@ const next = examples[(index + 1) % examples.length];
   .back {
     font-size: 0.92rem;
     text-decoration: none;
-    color: var(--ink-faint);
+    color: var(--text-faint);
   }
 
   header {
     margin: 1.5rem 0 2rem;
   }
 
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
+  .jump {
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .run {
+    max-width: 46rem;
+    margin-top: 3rem;
   }
 
   .foot {
     max-width: 46rem;
     margin-top: 3.5rem;
     padding-top: 2rem;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -82,6 +112,6 @@ const next = examples[(index + 1) % examples.length];
 
   .foot p {
     margin: 0;
-    color: var(--ink-soft);
+    color: var(--text-muted);
   }
 </style>

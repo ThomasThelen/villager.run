@@ -72,6 +72,17 @@ table(step = a$step, gender = a$gender)
 table(step = b$step, gender = b$gender)
 ```
 
+The same counts as stacked bars show each village filling with one group as the other leaves.
+
+```r
+par(mfrow = c(1, 2))
+colours <- c(female = "#d1495b", male = "#2266b8")
+barplot(t(table(a$step, a$gender)), col = colours, border = NA,
+        main = "village_a", xlab = "Step", ylab = "Agents")
+barplot(t(table(b$step, b$gender)), col = colours, border = NA,
+        main = "village_b", xlab = "Step", legend.text = TRUE)
+```
+
 ## Try changing
 
 - Make the chance of moving depend on how crowded the destination is.

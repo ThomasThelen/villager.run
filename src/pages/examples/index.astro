@@ -22,10 +22,6 @@ import { examples } from "../../data/site";
               <div>
                 <h2>{e.title}</h2>
                 <p>{e.summary}</p>
-                <div class="tags">
-                  {e.concepts.map((c) => <span class="tag">{c}</span>)}
-                  {e.devOnly && <span class="tag tag-ochre">Development version</span>}
-                </div>
               </div>
               <span class="arrow" aria-hidden="true">→</span>
             </a>
@@ -65,21 +61,21 @@ import { examples } from "../../data/site";
     align-items: center;
     padding: 1.5rem 1.75rem;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
     transition: border-color 0.15s, box-shadow 0.15s;
   }
 
   .list a:hover {
-    border-color: var(--green);
+    border-color: var(--accent);
     box-shadow: var(--shadow);
   }
 
   .num {
     font-family: var(--mono);
-    color: var(--ochre);
+    color: var(--second);
     font-weight: 700;
     font-size: 0.95rem;
     align-self: start;
@@ -92,19 +88,13 @@ import { examples } from "../../data/site";
   }
 
   p {
-    color: var(--ink-soft);
+    color: var(--text-muted);
     margin-bottom: 0.75rem;
-  }
-
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
   }
 
   .arrow {
     font-size: 1.4rem;
-    color: var(--green);
+    color: var(--accent);
   }
 
   @media (max-width: 600px) {
@@ -120,6 +110,6 @@ import { examples } from "../../data/site";
 
   .contribute {
     margin-top: 2.5rem;
-    color: var(--ink-soft);
+    color: var(--text-muted);
   }
 </style>

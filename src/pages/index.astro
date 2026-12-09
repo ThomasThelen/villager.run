@@ -4,66 +4,44 @@ import HeroSim from "../components/HeroSim.astro";
 import CiteBox from "../components/CiteBox.astro";
 import RunnableModel from "../components/RunnableModel.astro";
 import { examples, links } from "../data/site";
+import outbreak from "../models/outbreak.R?raw";
+import outbreakPreview from "../data/previews/outbreak.json";
 
 const install = `install.packages("villager")`;
 
-const model = `library(villager)
+const model = outbreak.trimEnd();
 
-# Runs once, before the first time step
-initial_condition <- function(current_state, model_data, agent_mgr, resource_mgr) {
-  for (i in 1:30) {
-    agent_mgr$add_agent(agent$new())
-  }
-  resource_mgr$add_resource(resource$new(name = "corn", quantity = 200))
-}
-
-# Runs once per time step
-daily_life <- function(current_state, previous_state, model_data,
-                       agent_mgr, resource_mgr, village_mgr) {
-  corn <- resource_mgr$get_resource("corn")
-  corn$quantity <- corn$quantity + rpois(1, 20)
-  for (person in sample(agent_mgr$get_living_agents())) {
-    if (corn$quantity > 0) {
-      corn$quantity <- corn$quantity - 1
-    } else {
-      person$health <- person$health - 5
-      if (person$health <= 0) person$alive <- FALSE
-    }
-  }
-}
-
-riverside <- village$new("riverside", initial_condition, daily_life)
-simulation$new(150, list(riverside))$run_model()
-
-# Plot the population and the corn store
-agents <- read.csv("results/riverside/agents.csv")
-corn <- read.csv("results/riverside/resources.csv")
-par(mfrow = c(1, 2))
-plot(aggregate(alive ~ step, agents, sum), type = "s", lwd = 2,
-     col = "darkgreen", ylab = "Living villagers")
-plot(quantity ~ step, data = corn, type = "l", lwd = 2,
-     col = "darkorange", ylab = "Corn in store")`;
-
-const concepts = [
+// The model file is shown as cards, split where each of these lines starts.
+const starts = ["initial_condition <-", "outbreak <-", "town <-"].map((s) => model.indexOf(`\n${s}`) + 1);
+const pieces = [0, ...starts].map((from, i) => model.slice(from, starts[i] ?? model.length).trim());
+const chunks = [
   {
-    name: "Agents",
-    body: "Individuals in the model. Each agent is an R6 object with an age, health and other properties, and you can subclass it to add your own.",
+    title: "1. Describe the residents",
+    html: "<code>resident</code> extends villager's <code>agent</code> class with a position, a health status and a count of days in that status. Every field it declares is recorded at each step.",
+    code: pieces[0],
+    column: 1 as const,
+    order: 1,
   },
   {
-    name: "Resources",
-    body: "Anything agents produce, share or consume, such as food, money or land. Each resource has a name and a quantity.",
+    title: "2. Fill the village",
+    html: "<code>initial_condition</code> runs once. It places 90 villagers at random on a 15 by 15 grid and makes three of them sick.",
+    code: pieces[1],
+    column: 1 as const,
+    order: 2,
   },
   {
-    name: "Villages",
-    body: "A population of agents and resources, plus the model functions that change them. A simulation can run several villages side by side.",
+    title: "4. Run it",
+    html: "The simulation runs for 40 steps and writes every villager's position and status to <code>results/town/agents.csv</code>. The village above replays that file.",
+    code: pieces[3],
+    column: 1 as const,
+    order: 4,
   },
   {
-    name: "Models",
-    body: "Ordinary R functions that run once per time step. They read the current state and change agents and resources however you like.",
-  },
-  {
-    name: "Simulation",
-    body: "Runs every village for a set number of steps and records the state of every agent and resource after each one.",
+    title: "3. Write the rules",
+    html: "<code>outbreak</code> runs every step. Each villager steps to a free neighbouring cell. Healthy villagers next to sick ones may catch the illness, the sick recover after five steps, and immunity lasts ten.",
+    code: pieces[2],
+    column: 2 as const,
+    order: 3,
   },
 ];
 
@@ -91,12 +69,9 @@ const features = [
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <div class="eyebrow">R package · Peer reviewed in JOSS</div>
-        <h1>Agent-based models,<br />written in plain R.</h1>
+        <h1>Agent-based models for R</h1>
         <p class="lede">
-          villager is a framework for building and running agent-based simulations in R. You describe your agents,
-          their resources and the rules they follow as ordinary R functions. villager runs the time steps and records
-          what happened.
+          villager is a framework for building and running agent-based simulations in R.
         </p>
         <div class="install" data-copy>
           <span class="prompt" aria-hidden="true">&gt;</span>
@@ -106,11 +81,6 @@ const features = [
           <a class="btn btn-primary" href="/get-started/">Get started</a>
           <a class="btn btn-ghost" href="#try">Try it in your browser</a>
         </div>
-        <ul class="badges">
-          <li><a href={links.cran}>On CRAN</a></li>
-          <li><a href={links.paper}>Published in JOSS</a></li>
-          <li><a href={links.github}>MIT licensed</a></li>
-        </ul>
       </div>
       <HeroSim />
     </div>
@@ -119,72 +89,24 @@ const features = [
   <section class="section section-alt" id="try">
     <div class="wrap">
       <div class="section-head">
-        <div class="eyebrow">Try it now</div>
-        <h2>A complete model you can run right here</h2>
+        <div class="eyebrow">Edit, run, watch</div>
+        <h2>An outbreak in the village</h2>
         <p class="lede">
-          Thirty villagers share a corn store that is refilled by a random harvest each day. When the corn runs out,
-          the hungry lose health. The population falls until it matches what the land can feed. Press run to
-          simulate it in your browser, with nothing to install.
+          Ninety villagers wander around the village and three of them are sick. Blue hats are healthy, red hats are
+          sick and yellow hats have recovered. The illness spreads between neighbours, and immunity wears off, so it
+          comes back in waves. Run the model, watch it spread, then change <code>infection</code> or
+          <code>immune_days</code> and run it again.
         </p>
       </div>
-      <div class="walkthrough">
-        <div class="code-col">
-          <RunnableModel code={model} />
-        </div>
-        <ol class="steps">
-          <li>
-            <h3>Set the starting point</h3>
-            <p>
-              The <code>initial_condition</code> function runs once. It adds agents and resources to the village
-              through the managers that villager passes in.
-            </p>
-          </li>
-          <li>
-            <h3>Write the rules</h3>
-            <p>
-              A model is a function that runs every time step. Here, <code>daily_life</code> harvests corn, then feeds
-              each villager in a random order.
-            </p>
-          </li>
-          <li>
-            <h3>Run it</h3>
-            <p>
-              Create a village from the two functions and run it for 150 days. The state after each day is written to
-              <code>results/riverside/agents.csv</code> and <code>resources.csv</code>.
-            </p>
-          </li>
-          <li>
-            <h3>Analyse with the tools you know</h3>
-            <p>
-              The output is a plain table with one row per agent per step, so base R, dplyr or ggplot2 can read it.
-              Summing <code>alive</code> for each step gives the population curve.
-            </p>
-          </li>
-        </ol>
-      </div>
+      <RunnableModel code={model} playback="grid" preview={outbreakPreview} chunks={chunks} />
       <p class="after-code">
-        <a href="/examples/carrying-capacity/">See this model with its analysis →</a>
+        <a href="/examples/">More example models →</a>
       </p>
     </div>
   </section>
 
   <section class="section">
     <div class="wrap">
-      <div class="section-head">
-        <div class="eyebrow">How it fits together</div>
-        <h2>Five ideas, and you know the package</h2>
-      </div>
-      <div class="concepts">
-        {
-          concepts.map((c, i) => (
-            <div class="concept">
-              <span class="num">{i + 1}</span>
-              <h3>{c.name}</h3>
-              <p>{c.body}</p>
-            </div>
-          ))
-        }
-      </div>
       <div class="features">
         {
           features.map((f) => (
@@ -243,8 +165,8 @@ const features = [
   .hero {
     padding: 4.5rem 0 4rem;
     background:
-      radial-gradient(60rem 30rem at 85% -10%, var(--green-tint), transparent 60%),
-      radial-gradient(40rem 25rem at -10% 110%, var(--ochre-tint), transparent 60%);
+      radial-gradient(60rem 30rem at 85% -10%, var(--accent-tint), transparent 60%),
+      radial-gradient(40rem 25rem at -10% 110%, var(--second-tint), transparent 60%);
   }
 
   .hero-grid {
@@ -267,7 +189,7 @@ const features = [
     margin: 0.75rem 0 1.5rem;
     padding: 0.8rem 5rem 0.8rem 1.1rem;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: 10px;
     font-family: var(--mono);
     font-size: 0.95rem;
@@ -283,7 +205,7 @@ const features = [
   }
 
   .install .prompt {
-    color: var(--ochre);
+    color: var(--second);
     font-weight: 700;
   }
 
@@ -303,31 +225,6 @@ const features = [
     flex-wrap: wrap;
   }
 
-  .badges {
-    list-style: none;
-    padding: 0;
-    margin: 1.75rem 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.25rem;
-    font-size: 0.88rem;
-  }
-
-  .badges a {
-    color: var(--ink-faint);
-    text-decoration: none;
-  }
-
-  .badges a::before {
-    content: "✓ ";
-    color: var(--green);
-    font-weight: 700;
-  }
-
-  .badges a:hover {
-    color: var(--ink);
-  }
-
   .section-head {
     margin-bottom: 2.5rem;
   }
@@ -340,112 +237,15 @@ const features = [
     flex-wrap: wrap;
   }
 
-  .walkthrough {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    gap: 2.5rem;
-    align-items: start;
-  }
-
-  @media (max-width: 960px) {
-    .walkthrough {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .steps {
-    list-style: none;
-    counter-reset: step;
-    padding: 0;
-    margin: 0;
-  }
-
-  .steps li {
-    counter-increment: step;
-    position: relative;
-    padding-left: 2.75rem;
-    margin-bottom: 1.6rem;
-  }
-
-  .steps li::before {
-    content: counter(step);
-    position: absolute;
-    left: 0;
-    top: 0.05rem;
-    width: 1.85rem;
-    height: 1.85rem;
-    border-radius: 50%;
-    background: var(--green);
-    color: #fff;
-    font-weight: 700;
-    font-size: 0.9rem;
-    display: grid;
-    place-items: center;
-  }
-
-  .steps h3 {
-    font-size: 1.12rem;
-    margin-bottom: 0.3rem;
-  }
-
-  .steps p {
-    color: var(--ink-soft);
-    font-size: 0.97rem;
-    margin: 0;
-  }
-
   .after-code {
     margin-top: 1.5rem;
     font-weight: 600;
-  }
-
-  .concepts {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 1rem;
-  }
-
-  @media (max-width: 1000px) {
-    .concepts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 560px) {
-    .concepts {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .concept {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 1.25rem;
-  }
-
-  .concept .num {
-    font-family: var(--mono);
-    font-size: 0.8rem;
-    color: var(--ochre);
-    font-weight: 700;
-  }
-
-  .concept h3 {
-    margin: 0.35rem 0 0.4rem;
-  }
-
-  .concept p {
-    font-size: 0.93rem;
-    color: var(--ink-soft);
-    margin: 0;
   }
 
   .features {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2rem;
-    margin-top: 3.5rem;
   }
 
   @media (max-width: 900px) {
@@ -461,7 +261,7 @@ const features = [
   }
 
   .feature {
-    border-top: 2px solid var(--green);
+    border-top: 2px solid var(--accent);
     padding-top: 1rem;
   }
 
@@ -470,7 +270,7 @@ const features = [
   }
 
   .feature p {
-    color: var(--ink-soft);
+    color: var(--text-muted);
     font-size: 0.95rem;
     margin: 0;
   }
@@ -491,38 +291,38 @@ const features = [
     display: flex;
     flex-direction: column;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 1.5rem;
     text-decoration: none;
-    color: var(--ink);
+    color: var(--text);
     transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
   }
 
   .card:hover {
-    color: var(--ink);
-    border-color: var(--green);
+    color: var(--text);
+    border-color: var(--accent);
     box-shadow: var(--shadow);
     transform: translateY(-2px);
   }
 
   .card p {
-    color: var(--ink-soft);
+    color: var(--text-muted);
     font-size: 0.95rem;
     flex: 1;
   }
 
   .more {
-    color: var(--green);
+    color: var(--accent);
     font-weight: 600;
     font-size: 0.92rem;
   }
 
   .cite-grid {
     display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
     gap: 3rem;
-    align-items: center;
+    align-items: start;
   }
 
   @media (max-width: 900px) {

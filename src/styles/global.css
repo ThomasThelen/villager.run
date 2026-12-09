@@ -1,26 +1,25 @@
 :root {
   color-scheme: light;
 
-  --paper: #fbfaf6;
-  --paper-deep: #f3f0e7;
+  --bg: #ffffff;
+  --bg-subtle: #f6f8fa;
   --card: #ffffff;
-  --ink: #1d2320;
-  --ink-soft: #4a524d;
-  --ink-faint: #7a817c;
-  --line: #e4e0d4;
-  --green: #2f6b3a;
-  --green-deep: #24542d;
-  --green-tint: #e6efe3;
-  --ochre: #c98a2b;
-  --ochre-tint: #f8ecd6;
-  --clay: #b5553a;
+  --text: #1f2328;
+  --text-muted: #59636e;
+  --text-faint: #818b98;
+  --border: #d1d9e0;
+  --accent: #2266b8;
+  --accent-strong: #1a4f8f;
+  --accent-tint: #e8f0fa;
+  --second: #6e7781;
+  --second-tint: #eff2f5;
 
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   --radius: 12px;
-  --shadow: 0 1px 2px rgb(29 35 32 / 0.04), 0 4px 16px rgb(29 35 32 / 0.05);
+  --shadow: 0 1px 2px rgb(31 35 40 / 0.04), 0 4px 16px rgb(31 35 40 / 0.05);
   --max: 1120px;
 }
 
@@ -41,8 +40,8 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--sans);
   font-size: 17px;
   line-height: 1.65;
@@ -78,13 +77,13 @@ p {
 }
 
 a {
-  color: var(--green);
+  color: var(--accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
 a:hover {
-  color: var(--green-deep);
+  color: var(--accent-strong);
 }
 
 code {
@@ -93,8 +92,8 @@ code {
 }
 
 :not(pre) > code {
-  background: var(--paper-deep);
-  border: 1px solid var(--line);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: 5px;
   padding: 0.1em 0.35em;
 }
@@ -107,12 +106,12 @@ pre {
   padding: 1.1rem 1.25rem;
   overflow-x: auto;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   background: var(--card) !important;
 }
 
 :focus-visible {
-  outline: 2px solid var(--ochre);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -128,13 +127,13 @@ pre {
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ochre);
+  color: var(--second);
   margin-bottom: 0.75rem;
 }
 
 .lede {
   font-size: 1.2rem;
-  color: var(--ink-soft);
+  color: var(--text-muted);
   max-width: 40rem;
 }
 
@@ -152,39 +151,24 @@ pre {
 }
 
 .btn-primary {
-  background: var(--green);
+  background: var(--accent);
   color: #fff;
 }
 
 .btn-primary:hover {
-  background: var(--green-deep);
+  background: var(--accent-strong);
   color: #fff;
 }
 
 .btn-ghost {
   background: transparent;
-  border-color: var(--line);
-  color: var(--ink);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 .btn-ghost:hover {
-  border-color: var(--ink-faint);
-  color: var(--ink);
-}
-
-.tag {
-  display: inline-block;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
-  background: var(--green-tint);
-  color: var(--green-deep);
-}
-
-.tag-ochre {
-  background: var(--ochre-tint);
-  color: #8a5a12;
+  border-color: var(--text-faint);
+  color: var(--text);
 }
 
 .section {
@@ -192,14 +176,14 @@ pre {
 }
 
 .section-alt {
-  background: var(--paper-deep);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
 .callout {
-  border-left: 3px solid var(--ochre);
-  background: var(--ochre-tint);
+  border-left: 3px solid var(--second);
+  background: var(--second-tint);
   padding: 0.9rem 1.1rem;
   border-radius: 0 8px 8px 0;
   margin: 1.5rem 0;
@@ -238,7 +222,7 @@ pre {
   margin: 1.25rem 0 1.75rem;
   font-size: 0.93rem;
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -247,12 +231,12 @@ pre {
 .prose td {
   text-align: left;
   padding: 0.6rem 0.9rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
 .prose th {
-  background: var(--paper-deep);
+  background: var(--bg-subtle);
   font-weight: 650;
 }
 
@@ -288,9 +272,9 @@ pre {
   font-weight: 600;
   padding: 0.3rem 0.65rem;
   border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: var(--ink-soft);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s;
@@ -303,8 +287,8 @@ pre {
 }
 
 .copy-btn.copied {
-  color: var(--green);
-  border-color: var(--green);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 @media (hover: none) {

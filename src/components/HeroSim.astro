@@ -1,170 +1,828 @@
-<figure class="hero-sim" aria-hidden="true">
-  <canvas></canvas>
+<figure class="hero-sim">
+  <canvas aria-hidden="true"></canvas>
   <figcaption>
-    <span><i class="dot green"></i>agents</span>
-    <span><i class="dot ochre"></i>migrating</span>
-    <span class="step">step <b>0</b></span>
+    <span>day <b data-stat="day">1</b></span>
+    <span>villagers <b data-stat="population">0</b></span>
+    <span>corn <b data-stat="corn">0</b></span>
+    <span class="caption-buttons">
+      <button type="button" data-action="reset">Reset</button>
+      <button type="button" class="toggle" data-toggle aria-expanded="false" aria-controls="sim-controls">
+        Adjust
+      </button>
+    </span>
   </figcaption>
+  <div class="controls" id="sim-controls" hidden>
+    <label>
+      <span>Crop growth <output data-out="growth">1×</output></span>
+      <input type="range" data-param="growth" min="0.2" max="2" step="0.1" value="1" />
+    </label>
+    <label>
+      <span>Corn per harvest <output data-out="harvestYield">2</output></span>
+      <input type="range" data-param="harvestYield" min="1" max="5" step="1" value="2" />
+    </label>
+    <label>
+      <span>Corn eaten per day <output data-out="appetite">1</output></span>
+      <input type="range" data-param="appetite" min="1" max="3" step="1" value="1" />
+    </label>
+    <label>
+      <span>Most villagers <output data-out="cap">14</output></span>
+      <input type="range" data-param="cap" min="2" max="30" step="1" value="14" />
+    </label>
+    <label>
+      <span>Hungry days before leaving <output data-out="patience">2</output></span>
+      <input type="range" data-param="patience" min="1" max="5" step="1" value="2" />
+    </label>
+    <label>
+      <span>Speed <output data-out="speed">1×</output></span>
+      <input type="range" data-param="speed" min="0.5" max="6" step="0.5" value="1" />
+    </label>
+    <div class="buttons">
+      <button type="button" data-action="pause">Pause</button>
+    </div>
+  </div>
 </figure>
 
 <script>
-  interface Village {
-    x: number;
-    y: number;
-    r: number;
+  type Tile = [number, number];
+  type Task = "idle" | "wander" | "to-field" | "harvest" | "deliver" | "home" | "leave";
+
+  interface Look {
+    shirt: string;
+    hair: string;
+    skin: string;
   }
 
-  interface Agent {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    home: number;
-    target: number | null;
+  interface Settings {
+    growth: number;
+    harvestYield: number;
+    appetite: number;
+    cap: number;
+    patience: number;
+    speed: number;
   }
 
-  const AGENTS_PER_VILLAGE = 14;
-  const MIGRATION_CHANCE = 0.0025;
+  interface Building {
+    tile: Tile;
+    door: Tile;
+    height: number;
+    kind: "house" | "store";
+  }
 
-  class HeroSimulation {
-    private canvas: HTMLCanvasElement;
-    private ctx: CanvasRenderingContext2D;
-    private stepLabel: HTMLElement | null;
-    private villages: Village[] = [];
-    private agents: Agent[] = [];
-    private width = 0;
-    private height = 0;
-    private step = 0;
-    private frame = 0;
+  /** Draws pixel-aligned isometric shapes on a low-resolution canvas. */
+  class IsoPainter {
+    ox = 0;
+    oy = 0;
+
+    constructor(private ctx: CanvasRenderingContext2D) {}
 
     /**
-     * Sets up the canvas, the villages and the initial agents.
-     * @param figure The figure element that contains the canvas and step label.
+     * Returns the pixel position of the top vertex of a tile.
+     * @param gx Grid column.
+     * @param gy Grid row.
+     */
+    top(gx: number, gy: number): [number, number] {
+      return [this.ox + (gx - gy) * 8, this.oy + (gx + gy) * 4];
+    }
+
+    /**
+     * Returns the pixel position of a ground point, where integer coordinates are tile centres.
+     * @param x Grid column, possibly fractional.
+     * @param y Grid row, possibly fractional.
+     */
+    ground(x: number, y: number): [number, number] {
+      return [Math.round(this.ox + (x - y) * 8), Math.round(this.oy + (x + y) * 4 + 4)];
+    }
+
+    /**
+     * Fills a diamond whose top vertex is at (sx, topY), with separate colours for its left and right halves.
+     * @param sx Horizontal centre.
+     * @param topY Row of the top vertex.
+     * @param a Half-width in pixels, an even number from 2 to 8.
+     * @param left Colour of the left half.
+     * @param right Colour of the right half.
+     */
+    diamond(sx: number, topY: number, a: number, left: string, right: string): void {
+      for (let r = 0; r < a; r++) {
+        const half = r < a / 2 ? 2 * (r + 1) : 2 * (a - r);
+        this.ctx.fillStyle = left;
+        this.ctx.fillRect(sx - half, topY + r, half, 1);
+        this.ctx.fillStyle = right;
+        this.ctx.fillRect(sx, topY + r, half, 1);
+      }
+    }
+
+    /**
+     * Fills one-pixel columns on the left face below a full-size diamond.
+     * @param sx Horizontal centre of the diamond.
+     * @param topY Row of the top vertex of the diamond.
+     * @param columns Face columns from 0 (outer edge) to 7 (front corner).
+     * @param fromTop Rows below the top edge of the face where the fill starts.
+     * @param rows Number of rows to fill.
+     * @param colour Fill colour.
+     */
+    leftFace(sx: number, topY: number, columns: number[], fromTop: number, rows: number, colour: string): void {
+      this.ctx.fillStyle = colour;
+      for (const c of columns) this.ctx.fillRect(sx - 8 + c, topY + 5 + Math.floor(c / 2) + fromTop, 1, rows);
+    }
+
+    /**
+     * Fills one-pixel columns on the right face below a full-size diamond.
+     * @param sx Horizontal centre of the diamond.
+     * @param topY Row of the top vertex of the diamond.
+     * @param columns Face columns from 0 (front corner) to 7 (outer edge).
+     * @param fromTop Rows below the top edge of the face where the fill starts.
+     * @param rows Number of rows to fill.
+     * @param colour Fill colour.
+     */
+    rightFace(sx: number, topY: number, columns: number[], fromTop: number, rows: number, colour: string): void {
+      this.ctx.fillStyle = colour;
+      for (const c of columns) this.ctx.fillRect(sx + c, topY + 5 + Math.floor((7 - c) / 2) + fromTop, 1, rows);
+    }
+
+    /**
+     * Fills both side faces below a full-size diamond.
+     * @param sx Horizontal centre of the diamond.
+     * @param topY Row of the top vertex of the diamond.
+     * @param h Face height in pixels.
+     * @param left Colour of the face toward the viewer's left.
+     * @param right Colour of the face toward the viewer's right.
+     */
+    faces(sx: number, topY: number, h: number, left: string, right: string): void {
+      const all = [0, 1, 2, 3, 4, 5, 6, 7];
+      this.leftFace(sx, topY, all, 0, h, left);
+      this.rightFace(sx, topY, all, 0, h, right);
+    }
+  }
+
+  /** A villager who farms, delivers corn, chats and sleeps. */
+  class Villager {
+    x: number;
+    y: number;
+    path: Tile[] = [];
+    task: Task = "idle";
+    timer = 0;
+    carrying = 0;
+    hunger = 0;
+    inside = true;
+    gone = false;
+    field: number | null = null;
+    bubble = "";
+    bubbleFrom = 0;
+    bubbleUntil = 0;
+
+    /**
+     * @param home Index of the villager's house.
+     * @param door Door tile of that house, where the villager appears.
+     * @param look Sprite colours.
+     */
+    constructor(
+      public home: number,
+      door: Tile,
+      public look: Look,
+    ) {
+      [this.x, this.y] = door;
+    }
+
+    /**
+     * Shows a speech bubble above the villager.
+     * @param text Bubble text.
+     * @param from Frame at which the bubble appears.
+     * @param frames Number of frames the bubble stays visible.
+     */
+    say(text: string, from: number, frames = 110): void {
+      this.bubble = text;
+      this.bubbleFrom = from;
+      this.bubbleUntil = from + frames;
+    }
+
+    /**
+     * Moves the villager toward the next tile on its path.
+     * @param speed Distance in tiles per frame.
+     * @return True on the frame the last tile is reached.
+     */
+    walk(speed: number): boolean {
+      const [tx, ty] = this.path[0];
+      const dx = tx - this.x;
+      const dy = ty - this.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= speed) {
+        this.x = tx;
+        this.y = ty;
+        this.path.shift();
+        return this.path.length === 0;
+      }
+      this.x += (dx / dist) * speed;
+      this.y += (dy / dist) * speed;
+      return false;
+    }
+
+    get walking(): boolean {
+      return this.path.length > 0;
+    }
+  }
+
+  /** Runs and draws an isometric village where villagers harvest corn and the population follows the food supply. */
+  class HeroSimulation {
+    static readonly N = 11;
+    static readonly DAY = 1200;
+    static readonly EVENING = 0.78;
+    static readonly SPEED = 0.045;
+    static readonly SHIRTS = ["#2266b8", "#d1495b", "#e09f3e", "#00798c", "#6a4c93", "#3d9970", "#1f2328"];
+    static readonly HAIR = ["#2b1d0e", "#6b4423", "#d9a441", "#1f1f1f", "#a33b20"];
+    static readonly SKIN = ["#f1c27d", "#c68642", "#8d5524", "#ffdbac", "#e0ac69"];
+    static readonly GREETINGS = ["hi!", "hello", "nice day", "corn?", "hey", "rain soon?", "busy day"];
+
+    private canvas: HTMLCanvasElement;
+    private ctx: CanvasRenderingContext2D;
+    private low: HTMLCanvasElement;
+    private lowCtx: CanvasRenderingContext2D;
+    private paint: IsoPainter;
+    private stats: Record<string, HTMLElement | null>;
+    private scale = 1;
+    private lowW = 0;
+    private lowH = 0;
+    private frame = 0;
+    private day = 1;
+    private corn = 0;
+    private paused = false;
+    private pending = 0;
+    settings: Settings = { growth: 1, harvestYield: 2, appetite: 1, cap: 14, patience: 2, speed: 1 };
+    private villagers: Villager[] = [];
+    private blocked = new Set<string>();
+    private sand = new Set<string>();
+    private fields: Tile[] = [];
+    private growth: number[] = [];
+    private claimed: boolean[] = [];
+    private buildings: Building[] = [
+      { tile: [1, 1], door: [2, 1], height: 7, kind: "house" },
+      { tile: [4, 1], door: [5, 1], height: 7, kind: "house" },
+      { tile: [7, 1], door: [8, 1], height: 7, kind: "house" },
+      { tile: [1, 5], door: [2, 5], height: 11, kind: "store" },
+    ];
+    private houses = this.buildings.filter((b) => b.kind === "house");
+    private store = this.buildings.find((b) => b.kind === "store")!;
+    private well: Tile = [5, 5];
+    private trees: Tile[] = [
+      [0, 3],
+      [0, 9],
+      [10, 0],
+      [10, 4],
+      [3, 10],
+      [10, 10],
+    ];
+
+    /**
+     * Sets up the canvases, the map and the first villagers.
+     * @param figure The figure element that contains the canvas and the statistics.
      */
     constructor(figure: HTMLElement) {
       this.canvas = figure.querySelector("canvas")!;
       this.ctx = this.canvas.getContext("2d")!;
-      this.stepLabel = figure.querySelector(".step b");
+      this.low = document.createElement("canvas");
+      this.lowCtx = this.low.getContext("2d")!;
+      this.paint = new IsoPainter(this.lowCtx);
+      this.stats = {
+        day: figure.querySelector('[data-stat="day"]'),
+        population: figure.querySelector('[data-stat="population"]'),
+        corn: figure.querySelector('[data-stat="corn"]'),
+      };
+      this.buildMap();
+      this.reset();
       this.resize();
-      this.populate();
       new ResizeObserver(() => this.resize()).observe(this.canvas);
     }
 
-    /** Matches the canvas buffer to its displayed size and recomputes village positions. */
+    /** Returns the village to its first morning with seven villagers, 12 corn and fields at random growth. */
+    reset(): void {
+      this.frame = 80;
+      this.day = 1;
+      this.corn = 12;
+      this.villagers = [];
+      this.growth = this.fields.map(() => Math.random() * 1.3);
+      this.claimed = this.fields.map(() => false);
+      for (let i = 0; i < 7; i++) this.addVillager(Math.floor(Math.random() * 60));
+    }
+
+    /**
+     * Pauses or resumes the simulation.
+     * @return True when the simulation is now paused.
+     */
+    togglePause(): boolean {
+      this.paused = !this.paused;
+      return this.paused;
+    }
+
+    /** Marks blocked tiles, path tiles and field tiles. */
+    private buildMap(): void {
+      const key = (t: Tile) => t.join(",");
+      for (const b of this.buildings) this.blocked.add(key(b.tile));
+      for (const t of this.trees) this.blocked.add(key(t));
+      this.blocked.add(key(this.well));
+      for (let gx = 1; gx <= 9; gx++) this.sand.add(`${gx},2`);
+      for (let gy = 2; gy <= 6; gy++) this.sand.add(`5,${gy}`);
+      for (let gy = 2; gy <= 5; gy++) this.sand.add(`2,${gy}`);
+      for (let gx = 4; gx <= 6; gx++) for (let gy = 4; gy <= 6; gy++) this.sand.add(`${gx},${gy}`);
+      for (let gx = 6; gx <= 9; gx++) {
+        for (let gy = 7; gy <= 10; gy++) {
+          this.fields.push([gx, gy]);
+        }
+      }
+    }
+
+    /**
+     * Adds a villager inside a random house.
+     * @param wakeDelay Frames before the villager comes out.
+     * @return The new villager.
+     */
+    private addVillager(wakeDelay: number): Villager {
+      const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+      const home = Math.floor(Math.random() * this.houses.length);
+      const v = new Villager(home, this.houses[home].door, {
+        shirt: pick(HeroSimulation.SHIRTS),
+        hair: pick(HeroSimulation.HAIR),
+        skin: pick(HeroSimulation.SKIN),
+      });
+      v.timer = wakeDelay;
+      this.villagers.push(v);
+      return v;
+    }
+
+    /** Matches both canvases to the displayed size and centres the map. */
     private resize(): void {
       const ratio = window.devicePixelRatio || 1;
       const rect = this.canvas.getBoundingClientRect();
-      this.width = rect.width;
-      this.height = rect.height;
       this.canvas.width = Math.round(rect.width * ratio);
       this.canvas.height = Math.round(rect.height * ratio);
-      this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const r = Math.min(this.width, this.height) * 0.2;
-      this.villages = [
-        { x: this.width * 0.27, y: this.height * 0.34, r },
-        { x: this.width * 0.73, y: this.height * 0.36, r },
-        { x: this.width * 0.5, y: this.height * 0.72, r },
-      ];
+      this.scale = Math.max(1, Math.floor(this.canvas.width / 190));
+      this.lowW = Math.ceil(this.canvas.width / this.scale);
+      this.lowH = Math.ceil(this.canvas.height / this.scale);
+      this.low.width = this.lowW;
+      this.low.height = this.lowH;
+      this.paint.ox = Math.floor(this.lowW / 2);
+      this.paint.oy = Math.floor((this.lowH - HeroSimulation.N * 8) / 2) + 8;
+      this.draw();
     }
 
-    /** Places agents at random positions inside their home village. */
-    private populate(): void {
-      this.villages.forEach((village, home) => {
-        for (let i = 0; i < AGENTS_PER_VILLAGE; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = Math.sqrt(Math.random()) * village.r * 0.8;
-          this.agents.push({
-            x: village.x + Math.cos(angle) * dist,
-            y: village.y + Math.sin(angle) * dist,
-            vx: (Math.random() - 0.5) * 0.6,
-            vy: (Math.random() - 0.5) * 0.6,
-            home,
-            target: null,
-          });
-        }
-      });
+    private isFree(gx: number, gy: number): boolean {
+      const n = HeroSimulation.N;
+      return gx >= 0 && gy >= 0 && gx < n && gy < n && !this.blocked.has(`${gx},${gy}`);
     }
 
-    /** Moves every agent by one frame and starts or finishes migrations. */
-    private update(): void {
-      for (const agent of this.agents) {
-        if (agent.target === null) {
-          const village = this.villages[agent.home];
-          agent.vx += (Math.random() - 0.5) * 0.12;
-          agent.vy += (Math.random() - 0.5) * 0.12;
-          const dx = agent.x - village.x;
-          const dy = agent.y - village.y;
-          // Agents that drift past the village edge are pushed back toward its centre.
-          if (Math.hypot(dx, dy) > village.r * 0.85) {
-            agent.vx -= dx * 0.004;
-            agent.vy -= dy * 0.004;
+    /**
+     * Finds a shortest path between tiles with a breadth-first search over free tiles.
+     * @param from Start tile.
+     * @param to Goal tile.
+     * @return The tiles after the start, ending with the goal, or an empty list if the goal cannot be reached.
+     */
+    private route(from: Tile, to: Tile): Tile[] {
+      const start = from.join(",");
+      const goal = to.join(",");
+      const previous = new Map<string, string | null>([[start, null]]);
+      const queue: Tile[] = [from];
+      while (queue.length) {
+        const [x, y] = queue.shift()!;
+        if (`${x},${y}` === goal) break;
+        const neighbours: Tile[] = [
+          [x + 1, y],
+          [x - 1, y],
+          [x, y + 1],
+          [x, y - 1],
+        ];
+        for (const [nx, ny] of neighbours) {
+          const k = `${nx},${ny}`;
+          if (!previous.has(k) && this.isFree(nx, ny)) {
+            previous.set(k, `${x},${y}`);
+            queue.push([nx, ny]);
           }
-          agent.vx *= 0.96;
-          agent.vy *= 0.96;
-          if (Math.random() < MIGRATION_CHANCE) {
-            agent.target = (agent.home + 1 + Math.floor(Math.random() * 2)) % this.villages.length;
+        }
+      }
+      if (!previous.has(goal)) return [];
+      const path: Tile[] = [];
+      for (let k: string | null = goal; k !== null && k !== start; k = previous.get(k) ?? null) {
+        path.unshift(k.split(",").map(Number) as Tile);
+      }
+      return path;
+    }
+
+    /**
+     * Sets a villager's path to a tile and the task it has while walking.
+     * @param v The villager.
+     * @param to Goal tile.
+     * @param task Task to set.
+     */
+    private send(v: Villager, to: Tile, task: Task): void {
+      v.path = this.route([Math.round(v.x), Math.round(v.y)], to);
+      v.task = task;
+      if (!v.walking) this.arrive(v);
+    }
+
+    /** Starts a new day. Crops grow, every villager eats or goes hungry, and a villager is born when food is plentiful. */
+    private dawn(): void {
+      const { growth, appetite, cap } = this.settings;
+      this.day++;
+      this.growth = this.growth.map((g) => Math.min(1, g + (0.1 + Math.random() * 0.5) * growth));
+      for (const v of this.villagers) {
+        [v.x, v.y] = this.houses[v.home].door;
+        v.path = [];
+        v.task = "idle";
+        v.inside = true;
+        v.timer = Math.floor(Math.random() * 140);
+        if (this.corn >= appetite) {
+          this.corn -= appetite;
+          v.hunger = 0;
+        } else {
+          this.corn = 0;
+          v.hunger++;
+        }
+      }
+      const living = this.villagers.length;
+      if (living < cap && this.corn >= living * 2 * appetite) {
+        this.addVillager(60).say("new here!", this.frame + 60, 160);
+      }
+    }
+
+    /**
+     * Chooses the next task for an idle villager.
+     * @param v The villager.
+     */
+    private decide(v: Villager): void {
+      const n = HeroSimulation.N;
+      if (v.hunger >= this.settings.patience) {
+        v.say("bye!", this.frame);
+        this.send(v, [Math.floor(Math.random() * 3), n - 1], "leave");
+        return;
+      }
+      if (v.carrying) {
+        this.send(v, this.store.door, "deliver");
+        return;
+      }
+      const ripe = this.fields.map((_, i) => i).filter((i) => this.growth[i] >= 1 && !this.claimed[i]);
+      if (ripe.length && Math.random() < 0.85) {
+        const i = ripe[Math.floor(Math.random() * ripe.length)];
+        this.claimed[i] = true;
+        v.field = i;
+        this.send(v, this.fields[i], "to-field");
+        return;
+      }
+      let target: Tile;
+      do {
+        target = [Math.floor(Math.random() * n), Math.floor(Math.random() * 7)];
+      } while (!this.isFree(...target));
+      if (v.hunger > 0) v.say("hungry", this.frame);
+      this.send(v, target, "wander");
+    }
+
+    /**
+     * Applies the end of a walk.
+     * @param v The villager who reached the end of its path.
+     */
+    private arrive(v: Villager): void {
+      switch (v.task) {
+        case "home":
+          v.inside = true;
+          break;
+        case "deliver":
+          this.corn += v.carrying;
+          v.say(`+${v.carrying} corn`, this.frame);
+          v.carrying = 0;
+          v.task = "idle";
+          v.timer = 20;
+          break;
+        case "to-field":
+          v.task = "harvest";
+          v.timer = 50;
+          break;
+        case "leave":
+          v.gone = true;
+          break;
+        default:
+          v.task = "idle";
+          v.timer = 40 + Math.floor(Math.random() * 120);
+          this.greet(v);
+      }
+    }
+
+    /**
+     * Starts a short conversation between a villager and an idle neighbour.
+     * @param v The villager who just stopped walking.
+     */
+    private greet(v: Villager): void {
+      if (Math.random() < 0.4) return;
+      const other = this.villagers.find(
+        (o) =>
+          o !== v && !o.inside && !o.walking && Math.hypot(o.x - v.x, o.y - v.y) < 2.5 && o.bubbleUntil < this.frame,
+      );
+      if (!other) return;
+      const words = HeroSimulation.GREETINGS;
+      v.say(words[Math.floor(Math.random() * words.length)], this.frame);
+      other.say(words[Math.floor(Math.random() * words.length)], this.frame + 45);
+      other.timer = Math.max(other.timer, 150);
+    }
+
+    /** Advances the simulation by one frame. */
+    private update(): void {
+      this.frame++;
+      if (this.frame % HeroSimulation.DAY === 0) this.dawn();
+      const evening = (this.frame % HeroSimulation.DAY) / HeroSimulation.DAY > HeroSimulation.EVENING;
+      for (const v of this.villagers) {
+        if (v.inside) {
+          if (!evening && --v.timer <= 0) v.inside = false;
+          continue;
+        }
+        if (evening && v.task !== "home" && v.task !== "leave") {
+          if (v.field !== null) this.claimed[v.field] = false;
+          v.field = null;
+          this.send(v, this.houses[v.home].door, "home");
+          continue;
+        }
+        if (v.walking) {
+          if (v.walk(HeroSimulation.SPEED)) this.arrive(v);
+        } else if (v.timer > 0) {
+          v.timer--;
+          if (v.timer === 0 && v.task === "harvest" && v.field !== null) {
+            this.growth[v.field] = 0;
+            this.claimed[v.field] = false;
+            v.field = null;
+            v.carrying = this.settings.harvestYield;
+            v.task = "idle";
+            v.say("corn!", this.frame, 70);
           }
         } else {
-          const target = this.villages[agent.target];
-          const dx = target.x - agent.x;
-          const dy = target.y - agent.y;
-          const dist = Math.hypot(dx, dy);
-          agent.vx = (dx / dist) * 1.4;
-          agent.vy = (dy / dist) * 1.4;
-          if (dist < target.r * 0.5) {
-            agent.home = agent.target;
-            agent.target = null;
+          this.decide(v);
+        }
+      }
+      this.villagers = this.villagers.filter((v) => !v.gone);
+    }
+
+    /** Returns the opacity of the night overlay, from 0 during the day to 0.45 at night. */
+    private darkness(): number {
+      const t = (this.frame % HeroSimulation.DAY) / HeroSimulation.DAY;
+      const dusk = HeroSimulation.EVENING - 0.04;
+      if (t < 0.06) return 0.45 * (1 - t / 0.06);
+      if (t > dusk) return 0.45 * Math.min(1, (t - dusk) / 0.08);
+      return 0;
+    }
+
+    /** Draws the ground, the edges of the map and the crops. */
+    private drawGround(): void {
+      const { paint, lowCtx: ctx } = this;
+      const n = HeroSimulation.N;
+      const all = [0, 1, 2, 3, 4, 5, 6, 7];
+      const fieldTiles = new Set(this.fields.map((t) => t.join(",")));
+      for (let gy = 0; gy < n; gy++) {
+        for (let gx = 0; gx < n; gx++) {
+          const [sx, sy] = paint.top(gx, gy);
+          const k = `${gx},${gy}`;
+          const odd = (gx + gy) % 2 === 1;
+          let colour = odd ? "#95c981" : "#9fd18b";
+          if (this.sand.has(k)) colour = odd ? "#e2d1a2" : "#e9dbb1";
+          if (fieldTiles.has(k)) colour = odd ? "#9c6c42" : "#a9774b";
+          paint.diamond(sx, sy, 8, colour, colour);
+          if (gy === n - 1) {
+            paint.leftFace(sx, sy, all, 0, 5, "#7a5536");
+            paint.leftFace(sx, sy, all, 0, 1, "#6f9d5f");
+          }
+          if (gx === n - 1) {
+            paint.rightFace(sx, sy, all, 0, 5, "#946844");
+            paint.rightFace(sx, sy, all, 0, 1, "#7cab6a");
           }
         }
-        agent.x += agent.vx;
-        agent.y += agent.vy;
       }
-    }
-
-    /** Draws the villages, the agents and the current step. */
-    private draw(): void {
-      const { ctx } = this;
-      ctx.clearRect(0, 0, this.width, this.height);
-      this.villages.forEach((village, i) => {
-        const count = this.agents.filter((a) => a.home === i && a.target === null).length;
-        ctx.beginPath();
-        ctx.arc(village.x, village.y, village.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(47, 107, 58, 0.07)";
-        ctx.fill();
-        ctx.setLineDash([4, 5]);
-        ctx.strokeStyle = "rgba(47, 107, 58, 0.35)";
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#4a524d";
-        ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`village ${"abc"[i]} · ${count}`, village.x, village.y - village.r - 8);
+      const plants: Tile[] = [
+        [-4, 0],
+        [0, -2],
+        [4, 0],
+        [0, 2],
+      ];
+      this.fields.forEach(([gx, gy], i) => {
+        const [cx, cy] = paint.ground(gx, gy);
+        const ripe = this.growth[i] >= 1;
+        const height = 1 + Math.floor(Math.min(this.growth[i], 1) * 3);
+        for (const [ox, oy] of plants) {
+          ctx.fillStyle = ripe ? "#4c8f34" : "#5fae48";
+          ctx.fillRect(cx + ox, cy + oy - height + 1, 1, height);
+          if (ripe) {
+            ctx.fillStyle = "#f2c14e";
+            ctx.fillRect(cx + ox + 1, cy + oy - 3, 1, 2);
+          }
+        }
       });
-      for (const agent of this.agents) {
-        ctx.beginPath();
-        ctx.arc(agent.x, agent.y, 3.6, 0, Math.PI * 2);
-        ctx.fillStyle = agent.target === null ? "#2f6b3a" : "#c98a2b";
-        ctx.fill();
-      }
-      if (this.stepLabel) this.stepLabel.textContent = String(this.step);
     }
 
-    /** Runs the animation loop, advancing the step counter every 30 frames. */
+    /**
+     * Draws a house or the corn store.
+     * @param b The building.
+     * @return Window pixels as [x, y] pairs.
+     */
+    private drawBuilding(b: Building): Tile[] {
+      const { paint } = this;
+      const [sx, sy] = paint.top(...b.tile);
+      const topY = sy - b.height;
+      const store = b.kind === "store";
+      paint.faces(sx, topY, b.height, store ? "#a8743f" : "#e3d5b8", store ? "#c08a52" : "#f4ecdb");
+      paint.rightFace(sx, topY, [2, 3, 4], b.height - 4, 4, "#5a3b22");
+      const windows: Tile[] = [];
+      if (store) {
+        paint.leftFace(sx, topY, [2, 3, 5, 6], 3, 1, "#f2c14e");
+        paint.leftFace(sx, topY, [3, 4, 5], 5, 1, "#f2c14e");
+      } else {
+        paint.leftFace(sx, topY, [2, 3, 5, 6], 2, 2, "#4a5866");
+        for (const c of [2, 3, 5, 6]) {
+          const x = sx - 8 + c;
+          const y = topY + 5 + Math.floor(c / 2) + 2;
+          windows.push([x, y], [x, y + 1]);
+        }
+      }
+      const [roofLeft, roofRight] = store ? ["#7a5130", "#94643c"] : ["#b5553a", "#d06a4c"];
+      [8, 6, 4, 2].forEach((a, k) => paint.diamond(sx, topY + (8 - a) / 2 - k * 3, a, roofLeft, roofRight));
+      return windows;
+    }
+
+    /**
+     * Draws a tree on a tile.
+     * @param tile The tile.
+     */
+    private drawTree(tile: Tile): void {
+      const ctx = this.lowCtx;
+      const [cx, cy] = this.paint.ground(...tile);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
+      ctx.fillRect(cx - 4, cy - 1, 9, 2);
+      ctx.fillStyle = "#6b4a2b";
+      ctx.fillRect(cx, cy - 5, 1, 5);
+      ctx.fillStyle = "#3f8040";
+      ctx.fillRect(cx - 3, cy - 13, 7, 8);
+      ctx.fillRect(cx - 4, cy - 11, 9, 4);
+      ctx.fillRect(cx - 2, cy - 15, 5, 2);
+      ctx.fillStyle = "#56a353";
+      ctx.fillRect(cx - 3, cy - 13, 3, 5);
+      ctx.fillRect(cx - 2, cy - 15, 3, 2);
+    }
+
+    /** Draws the well in the middle of the plaza. */
+    private drawWell(): void {
+      const [sx, sy] = this.paint.top(...this.well);
+      this.paint.faces(sx, sy - 3, 3, "#8e979f", "#b4bcc4");
+      this.paint.diamond(sx, sy - 3, 8, "#b4bcc4", "#c8cfd6");
+      this.paint.diamond(sx, sy - 2, 6, "#3f7fc4", "#4a90d9");
+    }
+
+    /**
+     * Draws a villager sprite.
+     * @param v The villager.
+     */
+    private drawVillager(v: Villager): void {
+      const ctx = this.lowCtx;
+      const [fx, ground] = this.paint.ground(v.x, v.y);
+      const fy = ground + (v.task === "harvest" && Math.floor(this.frame / 10) % 2 === 0 ? 1 : 0);
+      const stride = v.walking ? Math.floor(this.frame / 8) % 2 : -1;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+      ctx.fillRect(fx - 2, ground, 5, 1);
+      ctx.fillStyle = "#2f3640";
+      ctx.fillRect(fx - 1, fy - 2, 1, stride === 1 ? 1 : 2);
+      ctx.fillRect(fx + 1, fy - 2, 1, stride === 0 ? 1 : 2);
+      ctx.fillStyle = v.look.shirt;
+      ctx.fillRect(fx - 1, fy - 5, 3, 3);
+      ctx.fillStyle = v.look.skin;
+      ctx.fillRect(fx - 1, fy - 7, 3, 2);
+      ctx.fillStyle = v.look.hair;
+      ctx.fillRect(fx - 1, fy - 8, 3, 1);
+      if (v.carrying) {
+        ctx.fillStyle = "#f2c14e";
+        ctx.fillRect(fx + 2, fy - 6, 1, 3);
+        ctx.fillStyle = "#4c8f34";
+        ctx.fillRect(fx + 2, fy - 7, 1, 1);
+      }
+    }
+
+    /**
+     * Draws a speech bubble on the full-resolution canvas.
+     * @param text Bubble text.
+     * @param x Low-resolution x of the tip of the bubble's tail.
+     * @param y Low-resolution y of the tip of the bubble's tail.
+     */
+    private drawBubble(text: string, x: number, y: number): void {
+      const { ctx, scale } = this;
+      const size = Math.max(10, Math.round(4.5 * scale));
+      ctx.font = `600 ${size}px ui-monospace, "SF Mono", Menlo, monospace`;
+      const pad = Math.round(size * 0.4);
+      const w = Math.ceil(ctx.measureText(text).width) + pad * 2;
+      const h = size + pad * 2;
+      const border = Math.max(1, Math.round(scale / 2));
+      const tail = Math.round(size * 0.35);
+      const tipX = Math.round(x * scale);
+      const px = Math.min(Math.max(tipX - Math.round(w / 2), border), this.canvas.width - w - border);
+      const py = Math.round(y * scale) - h - tail;
+      ctx.fillStyle = "#1f2328";
+      ctx.fillRect(px - border, py - border, w + border * 2, h + border * 2);
+      ctx.fillRect(tipX - tail, py + h, tail * 2, tail);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(px, py, w, h);
+      ctx.fillRect(tipX - tail + border, py + h, tail * 2 - border * 2, tail - border);
+      ctx.fillStyle = "#1f2328";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, px + pad, py + h / 2 + border / 2);
+    }
+
+    /** Draws the scene on the low-resolution canvas, scales it up, and adds speech bubbles and statistics. */
+    private draw(): void {
+      const ctx = this.lowCtx;
+      ctx.clearRect(0, 0, this.lowW, this.lowH);
+      this.drawGround();
+
+      const items: { depth: number; draw: () => void }[] = [];
+      const windows: Tile[] = [];
+      for (const b of this.buildings) {
+        items.push({ depth: b.tile[0] + b.tile[1], draw: () => windows.push(...this.drawBuilding(b)) });
+      }
+      for (const t of this.trees) items.push({ depth: t[0] + t[1], draw: () => this.drawTree(t) });
+      items.push({ depth: this.well[0] + this.well[1], draw: () => this.drawWell() });
+      const outside = this.villagers.filter((v) => !v.inside);
+      for (const v of outside) items.push({ depth: v.x + v.y + 0.01, draw: () => this.drawVillager(v) });
+      items.sort((a, b) => a.depth - b.depth);
+      for (const item of items) item.draw();
+
+      // The overlay uses source-atop so that only drawn pixels darken and the transparent background stays white.
+      const dark = this.darkness();
+      if (dark > 0) {
+        ctx.globalCompositeOperation = "source-atop";
+        ctx.fillStyle = `rgba(18, 26, 70, ${dark})`;
+        ctx.fillRect(0, 0, this.lowW, this.lowH);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = `rgba(255, 214, 106, ${Math.min(1, dark * 2.2)})`;
+        for (const [x, y] of windows) ctx.fillRect(x, y, 1, 1);
+      }
+
+      const main = this.ctx;
+      main.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      main.imageSmoothingEnabled = false;
+      main.drawImage(this.low, 0, 0, this.lowW * this.scale, this.lowH * this.scale);
+
+      for (const v of outside) {
+        if (this.frame >= v.bubbleFrom && this.frame < v.bubbleUntil) {
+          const [x, y] = this.paint.ground(v.x, v.y);
+          this.drawBubble(v.bubble, x, y - 10);
+        }
+      }
+      if (dark > 0.3) {
+        this.houses.forEach((b, i) => {
+          if (!this.villagers.some((v) => v.home === i && v.inside)) return;
+          const [sx, sy] = this.paint.top(...b.tile);
+          this.drawBubble("zzz", sx + 4, sy - b.height - 9);
+        });
+      }
+
+      if (this.stats.day) this.stats.day.textContent = String(this.day);
+      if (this.stats.population) this.stats.population.textContent = String(this.villagers.length);
+      if (this.stats.corn) this.stats.corn.textContent = String(this.corn);
+    }
+
+    /** Runs the animation loop, advancing the simulation by the number of frames that the speed setting gives. */
     start(): void {
       const tick = () => {
-        this.update();
-        this.frame++;
-        if (this.frame % 30 === 0) this.step++;
+        if (!this.paused) {
+          this.pending += this.settings.speed;
+          for (; this.pending >= 1; this.pending--) this.update();
+        }
         this.draw();
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     }
 
-    /** Draws a single frame for visitors who prefer reduced motion. */
+    /** Advances the simulation to mid-morning and draws one frame, for visitors who prefer reduced motion. */
     renderStill(): void {
+      for (let i = 0; i < 420; i++) this.update();
       this.draw();
+    }
+  }
+
+  /** Connects the settings panel to a running simulation. */
+  class SimControls {
+    /**
+     * @param figure The figure element that contains the panel.
+     * @param sim The simulation that the panel changes.
+     */
+    constructor(figure: HTMLElement, sim: HeroSimulation) {
+      const toggle = figure.querySelector<HTMLButtonElement>("[data-toggle]")!;
+      const panel = figure.querySelector<HTMLElement>(".controls")!;
+      toggle.addEventListener("click", () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute("aria-expanded", String(!panel.hidden));
+      });
+      for (const input of figure.querySelectorAll<HTMLInputElement>("[data-param]")) {
+        const key = input.dataset.param as keyof Settings;
+        const out = figure.querySelector<HTMLOutputElement>(`[data-out="${key}"]`);
+        input.addEventListener("input", () => {
+          sim.settings[key] = Number(input.value);
+          if (out) out.textContent = key === "growth" || key === "speed" ? `${input.value}×` : input.value;
+        });
+      }
+      const pause = figure.querySelector<HTMLButtonElement>('[data-action="pause"]')!;
+      pause.addEventListener("click", () => {
+        pause.textContent = sim.togglePause() ? "Resume" : "Pause";
+      });
+      figure.querySelector('[data-action="reset"]')!.addEventListener("click", () => sim.reset());
     }
   }
 
@@ -172,8 +830,10 @@
   if (figure) {
     const sim = new HeroSimulation(figure);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      figure.querySelector<HTMLElement>(".caption-buttons")!.hidden = true;
       sim.renderStill();
     } else {
+      new SimControls(figure, sim);
       sim.start();
     }
   }
@@ -183,7 +843,7 @@
   .hero-sim {
     margin: 0;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: 20px;
     box-shadow: var(--shadow);
     padding: 0.75rem;
@@ -192,37 +852,101 @@
   canvas {
     display: block;
     width: 100%;
-    aspect-ratio: 5 / 4;
+    aspect-ratio: 3 / 2;
+    image-rendering: pixelated;
   }
 
   figcaption {
     display: flex;
-    gap: 1rem;
-    font-size: 0.8rem;
-    color: var(--ink-faint);
-    padding: 0.25rem 0.5rem 0.1rem;
+    flex-wrap: wrap;
     align-items: center;
-  }
-
-  .step {
-    margin-left: auto;
+    gap: 0.4rem 1.25rem;
+    font-size: 0.8rem;
     font-family: var(--mono);
+    color: var(--text-faint);
+    padding: 0.25rem 0.5rem 0.1rem;
   }
 
-  .dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 0.35rem;
-    vertical-align: 0;
+  button {
+    font: inherit;
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    padding: 0.3rem 0.8rem;
   }
 
-  .green {
-    background: var(--green);
+  button:hover {
+    border-color: var(--text-faint);
   }
 
-  .ochre {
-    background: var(--ochre);
+  .caption-buttons {
+    margin-left: auto;
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .toggle[aria-expanded="true"] {
+    background: var(--accent-tint);
+    border-color: var(--accent);
+    color: var(--accent-strong);
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 1.5rem;
+    margin-top: 0.75rem;
+    padding: 1rem 0.5rem 0.25rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .controls[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 480px) {
+    .controls {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
+  label span {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  output {
+    font-family: var(--mono);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .buttons {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  figcaption b {
+    color: var(--text);
+    font-weight: 600;
   }
 </style>

@@ -3,23 +3,81 @@ import { Code } from "astro:components";
 
 interface Props {
   code: string;
+  showCode?: boolean;
+  devVersion?: boolean;
+  playback?: "grid" | "villages" | "wealth" | "path";
+  plotHeight?: number;
+  preview?: Record<string, string>;
+  chunks?: Chunk[];
 }
 
-const { code } = Astro.props;
+/** A titled piece of the code with a short explanation, shown as a card. */
+interface Chunk {
+  title: string;
+  html: string;
+  code: string;
+  column: 1 | 2;
+  /** Position of the card when the columns stack on narrow screens. */
+  order: number;
+}
+
+const { code, showCode = true, devVersion = false, playback, plotHeight = 440, preview, chunks } = Astro.props;
+const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column === c)) : [];
 ---
 
-<div class="runner" data-runner data-code={code}>
+<div
+  class="runner"
+  data-runner
+  data-code={code}
+  data-dev={devVersion ? "" : undefined}
+  data-show-code={showCode ? "" : undefined}
+  data-playback={playback}
+  data-plot-height={plotHeight}
+  data-preview={preview ? JSON.stringify(preview) : undefined}
+>
   <div class="toolbar">
     <button type="button" class="btn btn-primary run" data-run>
       <span aria-hidden="true">▶</span> Run in your browser
     </button>
     <button type="button" class="btn btn-ghost small" data-edit>Edit code</button>
-    <button type="button" class="btn btn-ghost small" data-reset hidden>Reset</button>
+    <button type="button" class="btn btn-ghost small" data-reset>Reset</button>
     <span class="status" data-status role="status" aria-live="polite"></span>
   </div>
 
-  <div class="code-view" data-view>
-    <Code code={code} lang="r" theme="github-light" />
+  <div class="player" data-player hidden>
+    <div class="stage">
+      <canvas data-board role="img" aria-label="Replay of the recorded simulation"></canvas>
+      <button type="button" class="btn btn-primary start" data-start hidden>
+        <span aria-hidden="true">▶</span> Run the model
+      </button>
+    </div>
+    <div class="player-bar">
+      <button type="button" class="btn btn-ghost small" data-play>Pause</button>
+      <input type="range" data-scrub min="0" max="0" value="0" aria-label="Step" />
+      <span class="player-stats" data-player-stats></span>
+    </div>
+  </div>
+
+  <div class="code-view" data-view hidden={!showCode}>
+    {
+      chunks ? (
+        <div class="chunks">
+          {columns.map((list) => (
+            <div class="chunk-column">
+              {list.map((chunk) => (
+                <section class="chunk" style={`order: ${chunk.order}`}>
+                  <h3>{chunk.title}</h3>
+                  <p set:html={chunk.html} />
+                  <Code code={chunk.code} lang="r" theme="github-light" />
+                </section>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Code code={code} lang="r" theme="github-light" />
+      )
+    }
   </div>
   <textarea class="code-edit" data-editor spellcheck="false" aria-label="R code" hidden>{code}</textarea>
 
@@ -27,7 +85,7 @@ const { code } = Astro.props;
     <div class="plots" data-plots></div>
     <pre class="console" data-console hidden></pre>
     <p class="note">
-      This ran the CRAN release of villager with <a href="https://docs.r-wasm.org/webr/latest/">webR</a>, a version of R
+      This ran {devVersion ? "the development version" : "the CRAN release"} of villager with <a href="https://docs.r-wasm.org/webr/latest/">webR</a>, a version of R
       that runs in the browser. Nothing was sent to a server. Edit the code and run it again, or{" "}
       <a href="/get-started/">install villager</a> to run it on your own computer.
     </p>
@@ -36,6 +94,7 @@ const { code } = Astro.props;
 
 <script>
   import type { WebR } from "webr";
+  import { ModelPlayer, type SceneKind } from "../scripts/player";
 
   type Phase = "idle" | "loading" | "running";
 
@@ -48,9 +107,12 @@ const { code } = Astro.props;
     private view: HTMLElement;
     private editor: HTMLTextAreaElement;
     private original: string;
+    private devVersion: boolean;
     private output: HTMLElement;
     private plots: HTMLElement;
     private consoleOut: HTMLElement;
+    private player: ModelPlayer | null;
+    private preview: Map<string, string> | null;
     private webR: Promise<WebR> | null = null;
     private phase: Phase = "idle";
     private timer: number | undefined;
@@ -68,9 +130,15 @@ const { code } = Astro.props;
       this.view = root.querySelector("[data-view]")!;
       this.editor = root.querySelector("[data-editor]")!;
       this.original = root.dataset.code ?? "";
+      this.devVersion = root.dataset.dev !== undefined;
       this.output = root.querySelector("[data-output]")!;
       this.plots = root.querySelector("[data-plots]")!;
       this.consoleOut = root.querySelector("[data-console]")!;
+      const kind = root.dataset.playback as SceneKind | undefined;
+      this.player = kind ? new ModelPlayer(root.querySelector("[data-player]")!, kind) : null;
+      this.preview = root.dataset.preview ? new Map(Object.entries(JSON.parse(root.dataset.preview))) : null;
+      this.showPreview();
+      root.querySelector("[data-start]")?.addEventListener("click", () => this.run());
 
       this.runButton.addEventListener("click", () => this.run());
       this.editButton.addEventListener("click", () => this.startEditing());
@@ -78,23 +146,31 @@ const { code } = Astro.props;
       this.editor.addEventListener("keydown", (event) => this.onEditorKey(event));
     }
 
+    /** Shows the first recorded step of the model, with a button that runs it. */
+    private showPreview(): void {
+      if (this.player && this.preview) this.player.preview(this.preview);
+      else this.player?.stop();
+    }
+
     /** Replaces the highlighted code with an editable text area. */
     private startEditing(): void {
-      this.editor.style.height = `${this.view.offsetHeight}px`;
+      this.editor.style.height = this.view.hidden ? "28rem" : `${this.view.offsetHeight}px`;
       this.view.hidden = true;
       this.editor.hidden = false;
       this.editButton.hidden = true;
-      this.resetButton.hidden = false;
       this.editor.focus();
     }
 
-    /** Restores the original code and the highlighted view. */
+    /** Restores the original code, hides the editor and clears the output. */
     private reset(): void {
+      if (this.phase !== "idle") return;
       this.editor.value = this.original;
       this.editor.hidden = true;
-      this.view.hidden = false;
+      this.view.hidden = this.root.dataset.showCode === undefined;
       this.editButton.hidden = false;
-      this.resetButton.hidden = true;
+      this.showPreview();
+      this.output.hidden = true;
+      this.setStatus("");
     }
 
     /**
@@ -139,8 +215,15 @@ const { code } = Astro.props;
           const { WebR } = await import("webr");
           const webR = new WebR();
           await webR.init();
-          this.setStatus("Installing villager from CRAN…", performance.now());
-          await webR.installPackages(["villager"], { quiet: true });
+          if (this.devVersion) {
+            this.setStatus("Installing the development version of villager…", performance.now());
+            await webR.evalRVoid(
+              'webr::install("villager", repos = c("https://zizroc.r-universe.dev", "https://repo.r-wasm.org"), quiet = TRUE)',
+            );
+          } else {
+            this.setStatus("Installing villager from CRAN…", performance.now());
+            await webR.installPackages(["villager"], { quiet: true });
+          }
           return webR;
         })();
         // A failed load is discarded so that the next click tries again.
@@ -157,6 +240,7 @@ const { code } = Astro.props;
       const code = this.editor.hidden ? this.original : this.editor.value;
       this.phase = "loading";
       this.runButton.disabled = true;
+      this.player?.busy();
       this.root.classList.add("busy");
 
       try {
@@ -166,23 +250,48 @@ const { code } = Astro.props;
         this.setStatus("Running the simulation…", startedAt);
         const shelter = await new webR.Shelter();
         try {
+          // Results from an earlier run are removed so that the player cannot show them.
+          await webR.evalRVoid('unlink("results", recursive = TRUE)');
           const result = await shelter.captureR(code, {
             withAutoprint: true,
-            captureGraphics: { width: 1000, height: 440, pointsize: 18, bg: "white" },
+            captureGraphics: { width: 1000, height: Number(this.root.dataset.plotHeight), pointsize: 18, bg: "white" },
           });
           const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
           this.showResult(result.output, result.images);
-          this.setStatus(`Finished in ${seconds}s. Run it again for a different random harvest.`);
+          const replaying = this.player ? this.player.load(await this.readResults(webR)) : false;
+          this.setStatus(replaying ? `Finished in ${seconds}s. Replaying the recorded steps.` : `Finished in ${seconds}s.`);
+          (replaying ? this.root.querySelector("[data-player]")! : this.output).scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
         } finally {
           await shelter.purge();
         }
       } catch (error) {
         this.showError(error);
+        this.showPreview();
       } finally {
         this.phase = "idle";
         this.runButton.disabled = false;
         this.root.classList.remove("busy");
       }
+    }
+
+    /**
+     * Reads every CSV file that the run wrote under results/.
+     * @param webR The webR instance that ran the code.
+     * @return CSV text keyed by absolute path.
+     */
+    private async readResults(webR: WebR): Promise<Map<string, string>> {
+      const listing = await webR.evalRString(
+        'paste(normalizePath(list.files("results", "\\\\.csv$", recursive = TRUE, full.names = TRUE)), collapse = "\\n")',
+      );
+      const files = new Map<string, string>();
+      const decoder = new TextDecoder();
+      for (const path of listing.split("\n").filter(Boolean)) {
+        files.set(path, decoder.decode(await webR.FS.readFile(path)));
+      }
+      return files;
     }
 
     /**
@@ -260,7 +369,7 @@ const { code } = Astro.props;
 
   .status {
     font-size: 0.88rem;
-    color: var(--ink-soft);
+    color: var(--text-muted);
     flex-basis: 100%;
     min-height: 1.4em;
   }
@@ -271,7 +380,7 @@ const { code } = Astro.props;
     width: 0.7rem;
     height: 0.7rem;
     margin-right: 0.5rem;
-    border: 2px solid var(--green);
+    border: 2px solid var(--accent);
     border-right-color: transparent;
     border-radius: 50%;
     vertical-align: -0.05rem;
@@ -298,26 +407,129 @@ const { code } = Astro.props;
     font-size: 0.82rem;
     line-height: 1.6;
     padding: 1.1rem 1.25rem;
-    border: 1px solid var(--green);
+    border: 1px solid var(--accent);
     border-radius: var(--radius);
     background: var(--card);
-    color: var(--ink);
+    color: var(--text);
     box-shadow: var(--shadow);
     tab-size: 2;
     white-space: pre;
   }
 
   .code-edit:focus {
-    outline: 2px solid var(--green-tint);
+    outline: 2px solid var(--accent-tint);
   }
 
   .output {
     margin-top: 1rem;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 1rem;
     box-shadow: var(--shadow);
+  }
+
+  .chunks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  @media (max-width: 960px) {
+    .chunks {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chunk-column {
+      display: contents;
+    }
+  }
+
+  .chunk-column {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .chunk {
+    min-width: 0;
+  }
+
+  .chunk h3 {
+    font-size: 1.1rem;
+    margin: 0 0 0.3rem;
+  }
+
+  .chunk p {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    margin: 0 0 0.75rem;
+  }
+
+  .chunk :global(pre) {
+    margin: 0;
+    font-size: 0.78rem;
+  }
+
+  .player {
+    margin-bottom: 1rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+    box-shadow: var(--shadow);
+  }
+
+  .stage {
+    position: relative;
+  }
+
+  .start {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 6px 24px rgb(31 35 40 / 0.25);
+    white-space: nowrap;
+  }
+
+  .preview canvas {
+    opacity: 0.85;
+  }
+
+  .preview .player-bar {
+    display: none;
+  }
+
+  .player canvas {
+    display: block;
+    width: 100%;
+    max-width: 34rem;
+    margin: 0 auto;
+  }
+
+  .player-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+  }
+
+  .player-bar input {
+    flex: 1;
+    min-width: 8rem;
+    accent-color: var(--accent);
+  }
+
+  .player-stats {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--text-muted);
   }
 
   .plots :global(canvas) {
@@ -331,13 +543,13 @@ const { code } = Astro.props;
     max-height: 12rem;
     overflow: auto;
     font-size: 0.8rem;
-    background: var(--paper) !important;
+    background: var(--bg) !important;
     white-space: pre-wrap;
   }
 
   .note {
     margin: 0.9rem 0 0;
     font-size: 0.85rem;
-    color: var(--ink-faint);
+    color: var(--text-faint);
   }
 </style>

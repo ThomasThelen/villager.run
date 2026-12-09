@@ -3,10 +3,7 @@ import { citation, links } from "../data/site";
 ---
 
 <div class="cite-box">
-  <div class="cite-head">
-    <span class="tag">Peer reviewed</span>
-    <span class="journal">Journal of Open Source Software · 2022</span>
-  </div>
+  <div class="bib-label">APA</div>
   <div class="cite-text" data-copy>
     <p data-copy-source>{citation.text}</p>
   </div>
@@ -26,34 +23,24 @@ import { citation, links } from "../data/site";
 <style>
   .cite-box {
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     border-radius: 16px;
     padding: 1.75rem;
     box-shadow: var(--shadow);
   }
 
-  .cite-head {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 1rem;
-  }
-
-  .journal {
-    font-size: 0.88rem;
-    color: var(--ink-faint);
-  }
-
   .cite-text {
-    font-family: var(--serif);
-    font-size: 1.08rem;
-    line-height: 1.55;
+    font-size: 0.98rem;
+    line-height: 1.6;
     padding-right: 4.5rem;
   }
 
+  .cite-text p {
+    margin: 0;
+  }
+
   .bib {
-    margin-top: 1rem;
+    margin-top: 1.4rem;
   }
 
   .bib-label {
@@ -61,21 +48,33 @@ import { citation, links } from "../data/site";
     font-weight: 650;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--ink-faint);
+    color: var(--text-faint);
     margin-bottom: 0.4rem;
   }
 
   .bib pre {
-    background: var(--paper) !important;
+    background: var(--bg) !important;
     font-size: 0.8rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 560px) {
+    .cite-box {
+      padding: 1.25rem;
+    }
+
+    .cite-text {
+      padding-right: 0;
+    }
   }
 
   .cite-links {
-    margin: 1.1rem 0 0;
+    margin: 1.25rem 0 0;
     font-size: 0.92rem;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-    color: var(--ink-faint);
+    color: var(--text-faint);
   }
 </style>

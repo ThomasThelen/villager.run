@@ -56,8 +56,8 @@ living <- aggregate(alive ~ step, data = agents, FUN = sum)
 everyone <- aggregate(alive ~ step, data = agents, FUN = length)
 
 plot(everyone, type = "s", col = "grey50", ylab = "Agents")
-lines(living, type = "s", col = "darkgreen", lwd = 2)
-legend("topleft", c("ever born", "living"), col = c("grey50", "darkgreen"), lwd = c(1, 2))
+lines(living, type = "s", col = "#2266b8", lwd = 2)
+legend("topleft", c("ever born", "living"), col = c("grey50", "#2266b8"), lwd = c(1, 2))
 ```
 
 ## Try changing

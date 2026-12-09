@@ -31,7 +31,7 @@ const nav = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#fbfaf6" />
+    <meta name="theme-color" content="#ffffff" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -177,9 +177,9 @@ const nav = [
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgb(251 250 246 / 0.88);
+    background: rgb(255 255 255 / 0.88);
     backdrop-filter: saturate(1.4) blur(10px);
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--border);
   }
 
   .header-inner {
@@ -196,12 +196,12 @@ const nav = [
     font-family: var(--serif);
     font-size: 1.35rem;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--text);
     text-decoration: none;
   }
 
   .brand:hover {
-    color: var(--ink);
+    color: var(--text);
   }
 
   nav {
@@ -211,7 +211,7 @@ const nav = [
   }
 
   nav a {
-    color: var(--ink-soft);
+    color: var(--text-muted);
     text-decoration: none;
     font-size: 0.95rem;
     font-weight: 500;
@@ -221,12 +221,12 @@ const nav = [
 
   nav a:hover,
   nav a[aria-current="page"] {
-    color: var(--ink);
-    background: var(--paper-deep);
+    color: var(--text);
+    background: var(--bg-subtle);
   }
 
   .nav-gh {
-    border: 1px solid var(--line);
+    border: 1px solid var(--border);
     margin-left: 0.35rem;
   }
 
@@ -246,8 +246,8 @@ const nav = [
   }
 
   .site-footer {
-    border-top: 1px solid var(--line);
-    background: var(--paper-deep);
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
     padding: 3rem 0 3.5rem;
     margin-top: 0;
   }
@@ -260,7 +260,7 @@ const nav = [
   }
 
   .footer-note {
-    color: var(--ink-faint);
+    color: var(--text-faint);
     font-size: 0.9rem;
     margin-top: 0.6rem;
     max-width: 22rem;
@@ -277,19 +277,19 @@ const nav = [
     font-size: 0.78rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--ink-faint);
+    color: var(--text-faint);
     margin-bottom: 0.75rem;
   }
 
   .footer-cols a {
     display: block;
-    color: var(--ink-soft);
+    color: var(--text-muted);
     text-decoration: none;
     font-size: 0.93rem;
     margin-bottom: 0.4rem;
   }
 
   .footer-cols a:hover {
-    color: var(--green);
+    color: var(--accent);
   }
 </style>

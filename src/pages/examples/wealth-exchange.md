@@ -60,7 +60,7 @@ wallets <- read.csv("results/market/resources.csv")
 final <- wallets[wallets$step == max(wallets$step), ]
 
 counts <- table(factor(final$quantity, levels = 0:max(final$quantity)))
-barplot(counts, xlab = "Wealth ($)", ylab = "Agents", col = "darkgreen", border = NA)
+barplot(counts, xlab = "Wealth ($)", ylab = "Agents", col = "#2266b8", border = NA)
 ```
 
 The distribution is skewed, with many agents at or near zero and a long tail of richer agents. It is close to the exponential (Boltzmann–Gibbs) distribution that statistical physics predicts for this kind of random exchange.

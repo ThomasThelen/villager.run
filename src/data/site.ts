@@ -26,45 +26,52 @@ export interface ExampleSummary {
   slug: string;
   title: string;
   summary: string;
-  concepts: string[];
   devOnly?: boolean;
+  animation: "villages" | "wealth" | "path" | "grid";
 }
 
 export const examples: ExampleSummary[] = [
   {
     slug: "carrying-capacity",
     title: "Carrying capacity",
+    animation: "villages",
     summary:
       "A village eats from a shared corn store. When the harvest can't feed everyone, health drops and the population settles at what the land supports.",
-    concepts: ["Resources", "Agent death", "Population curves"],
   },
   {
     slug: "population-growth",
     title: "Births and deaths",
+    animation: "villages",
     summary:
       "Agents are created and removed while the simulation runs. Two are born on even days and one dies on odd days.",
-    concepts: ["Adding agents", "Time steps", "Reading output"],
   },
   {
     slug: "wealth-exchange",
     title: "Wealth exchange",
+    animation: "wealth",
     summary:
       "Everyone starts with $10 and gives $1 to a random neighbour each step. Equal starting wealth turns into a skewed distribution.",
-    concepts: ["Per-agent resources", "Randomness", "Distributions"],
   },
   {
     slug: "custom-agents",
     title: "Agents with locations",
+    animation: "path",
     summary:
       "Subclass the agent class to add latitude and longitude, then track a random walk across a map.",
-    concepts: ["Subclassing agents", "R6", "Spatial output"],
   },
   {
     slug: "migration",
     title: "Migration between villages",
+    animation: "villages",
     summary:
       "Two villages exchange residents. Each village runs its own model and moves agents through the village manager.",
-    concepts: ["Multiple villages", "Village manager"],
     devOnly: true,
+  },
+  {
+    slug: "segregation",
+    title: "Segregation by hat colour",
+    animation: "grid",
+    summary:
+      "Schelling's classic model with villagers in blue and orange hats. Mild preferences about neighbours sort the village into blocks.",
   },
 ];
