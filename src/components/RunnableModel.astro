@@ -7,7 +7,7 @@ interface Props {
   devVersion?: boolean;
   playback?: "grid" | "villages" | "wealth" | "path";
   plotHeight?: number;
-  preview?: Record<string, string>;
+  preview?: { seconds: number; files: Record<string, string> };
   chunks?: Chunk[];
 }
 
@@ -45,11 +45,20 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
   </div>
 
   <div class="player" data-player hidden>
+    <div class="views">
     <div class="stage">
       <canvas data-board role="img" aria-label="Replay of the recorded simulation"></canvas>
       <button type="button" class="btn btn-primary start" data-start hidden>
         <span aria-hidden="true">▶</span> Run the model
       </button>
+      <div class="loading" data-loading hidden>
+        <p data-loading-text></p>
+        <div class="bar" data-bar><div class="fill" data-fill></div></div>
+      </div>
+    </div>
+    <div class="chart" data-chart-wrap hidden>
+      <canvas data-chart role="img" aria-label="Counts over the recorded steps"></canvas>
+    </div>
     </div>
     <div class="player-bar">
       <button type="button" class="btn btn-ghost small" data-play>Pause</button>
@@ -84,11 +93,6 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
   <div class="output" data-output hidden>
     <div class="plots" data-plots></div>
     <pre class="console" data-console hidden></pre>
-    <p class="note">
-      This ran {devVersion ? "the development version" : "the CRAN release"} of villager with <a href="https://docs.r-wasm.org/webr/latest/">webR</a>, a version of R
-      that runs in the browser. Nothing was sent to a server. Edit the code and run it again, or{" "}
-      <a href="/get-started/">install villager</a> to run it on your own computer.
-    </p>
   </div>
 </div>
 
@@ -113,6 +117,9 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     private consoleOut: HTMLElement;
     private player: ModelPlayer | null;
     private preview: Map<string, string> | null;
+    private expectedSeconds: number | null;
+    private loading: HTMLElement | null;
+    private progressTimer: number | undefined;
     private webR: Promise<WebR> | null = null;
     private phase: Phase = "idle";
     private timer: number | undefined;
@@ -136,7 +143,10 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
       this.consoleOut = root.querySelector("[data-console]")!;
       const kind = root.dataset.playback as SceneKind | undefined;
       this.player = kind ? new ModelPlayer(root.querySelector("[data-player]")!, kind) : null;
-      this.preview = root.dataset.preview ? new Map(Object.entries(JSON.parse(root.dataset.preview))) : null;
+      const preview = root.dataset.preview ? JSON.parse(root.dataset.preview) : null;
+      this.preview = preview ? new Map(Object.entries(preview.files)) : null;
+      this.expectedSeconds = preview?.seconds ?? null;
+      this.loading = root.querySelector("[data-loading]");
       this.showPreview();
       root.querySelector("[data-start]")?.addEventListener("click", () => this.run());
 
@@ -204,6 +214,42 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     }
 
     /**
+     * Shows the loading overlay over the animation with a progress bar.
+     * The bar fills with the elapsed time against the expected time and stops at 95% until the task ends.
+     * Without an expected time it shows an animated bar, because webR does not report download or install progress.
+     * @param message The text to show above the bar.
+     * @param expected Expected duration in seconds, or null when it is unknown.
+     */
+    private showProgress(message: string, expected: number | null): void {
+      if (!this.loading || this.loading.closest("[data-player]")?.hasAttribute("hidden")) return;
+      window.clearInterval(this.progressTimer);
+      this.loading.hidden = false;
+      const text = this.loading.querySelector<HTMLElement>("[data-loading-text]")!;
+      const bar = this.loading.querySelector<HTMLElement>("[data-bar]")!;
+      const fill = this.loading.querySelector<HTMLElement>("[data-fill]")!;
+      bar.classList.toggle("indeterminate", expected === null);
+      fill.style.width = expected === null ? "" : "0%";
+      const startedAt = performance.now();
+      const update = () => {
+        const seconds = (performance.now() - startedAt) / 1000;
+        if (expected === null) {
+          text.textContent = `${message} ${Math.round(seconds)}s`;
+        } else {
+          fill.style.width = `${Math.min(95, (seconds / expected) * 100)}%`;
+          text.textContent = `${message} ${Math.round(seconds)}s of about ${Math.round(expected)}s`;
+        }
+      };
+      update();
+      this.progressTimer = window.setInterval(update, 200);
+    }
+
+    /** Hides the loading overlay. */
+    private hideProgress(): void {
+      window.clearInterval(this.progressTimer);
+      if (this.loading) this.loading.hidden = true;
+    }
+
+    /**
      * Starts webR and installs villager the first time it is called.
      * @returns The ready webR instance.
      */
@@ -212,16 +258,19 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
         this.webR = (async () => {
           const startedAt = performance.now();
           this.setStatus("Downloading R. This only happens once per visit and can take a little while…", startedAt);
+          this.showProgress("Downloading R…", null);
           const { WebR } = await import("webr");
           const webR = new WebR();
           await webR.init();
           if (this.devVersion) {
             this.setStatus("Installing the development version of villager…", performance.now());
+            this.showProgress("Installing villager…", null);
             await webR.evalRVoid(
               'webr::install("villager", repos = c("https://zizroc.r-universe.dev", "https://repo.r-wasm.org"), quiet = TRUE)',
             );
           } else {
             this.setStatus("Installing villager from CRAN…", performance.now());
+            this.showProgress("Installing villager…", null);
             await webR.installPackages(["villager"], { quiet: true });
           }
           return webR;
@@ -248,6 +297,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
         this.phase = "running";
         const startedAt = performance.now();
         this.setStatus("Running the simulation…", startedAt);
+        this.showProgress("Running the simulation…", this.editor.hidden ? this.expectedSeconds : null);
         const shelter = await new webR.Shelter();
         try {
           // Results from an earlier run are removed so that the player cannot show them.
@@ -257,6 +307,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
             captureGraphics: { width: 1000, height: Number(this.root.dataset.plotHeight), pointsize: 18, bg: "white" },
           });
           const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
+          this.hideProgress();
           this.showResult(result.output, result.images);
           const replaying = this.player ? this.player.load(await this.readResults(webR)) : false;
           this.setStatus(replaying ? `Finished in ${seconds}s. Replaying the recorded steps.` : `Finished in ${seconds}s.`);
@@ -268,6 +319,7 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
           await shelter.purge();
         }
       } catch (error) {
+        this.hideProgress();
         this.showError(error);
         this.showPreview();
       } finally {
@@ -482,8 +534,86 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     box-shadow: var(--shadow);
   }
 
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    align-items: center;
+    justify-content: center;
+  }
+
   .stage {
     position: relative;
+    flex: 1 1 18rem;
+    max-width: 34rem;
+  }
+
+  .chart {
+    flex: 1 1 18rem;
+    max-width: 34rem;
+  }
+
+  .chart[hidden] {
+    display: none;
+  }
+
+  .chart canvas {
+    display: block;
+    width: 100%;
+  }
+
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    background: rgb(255 255 255 / 0.78);
+    backdrop-filter: blur(2px);
+    text-align: center;
+    padding: 1rem;
+  }
+
+  .loading[hidden] {
+    display: none;
+  }
+
+  .loading p {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .bar {
+    width: min(18rem, 80%);
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--accent-tint);
+    overflow: hidden;
+  }
+
+  .fill {
+    height: 100%;
+    width: 0;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width 0.2s linear;
+  }
+
+  .indeterminate .fill {
+    width: 35%;
+    animation: slide 1.2s ease-in-out infinite;
+  }
+
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
   }
 
   .start {
@@ -547,9 +677,4 @@ const columns = chunks ? [1, 2].map((c) => chunks.filter((chunk) => chunk.column
     white-space: pre-wrap;
   }
 
-  .note {
-    margin: 0.9rem 0 0;
-    font-size: 0.85rem;
-    color: var(--text-faint);
-  }
 </style>

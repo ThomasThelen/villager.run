@@ -9,13 +9,18 @@ interface Recording {
   resources: Map<string, Row[]>;
 }
 
-/** A view of a recorded run that can draw any recorded step. */
+/**
+ * A view of a recorded run. Scenes draw a position between two recorded steps, given as the index of the
+ * earlier step and the fraction t from 0 to 1 of the way to the next one.
+ */
 interface Scene {
   steps: number[];
   /** Canvas height as a fraction of its width. */
   aspect: number;
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, step: number): void;
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void;
   caption(step: number): string;
+  /** Draws a line chart of counts from the first step to the given position, when the scene has one. */
+  chart?(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void;
 }
 
 const TEXT = "#59636e";
@@ -95,6 +100,24 @@ function isAlive(row: Row): boolean {
   return row.alive === undefined || row.alive === "TRUE" || row.alive === "true";
 }
 
+/**
+ * Returns the value a fraction t of the way from a to b.
+ * @param a Start value.
+ * @param b End value.
+ * @param t Fraction from 0 to 1.
+ */
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/**
+ * Returns t eased so that movement starts and ends slowly.
+ * @param t Fraction from 0 to 1.
+ */
+function ease(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign = "left"): void {
   ctx.fillStyle = TEXT;
   ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
@@ -128,10 +151,14 @@ class GridScene implements Scene {
   private column: string;
   private hatColours = new Map<string, string>();
   private low = document.createElement("canvas");
+  private counts = new Map<string, number[]>();
+  private byId = new Map<number, Map<string, Row>>();
+  chart?: (ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number) => void;
 
   constructor(rows: Row[]) {
     this.frames = byStep(rows.filter(isAlive));
     this.steps = sortedSteps(this.frames);
+    for (const [step, list] of this.frames) this.byId.set(step, new Map(list.map((r, i) => [r.identifier ?? `row ${i}`, r])));
     this.size = Math.max(1, ...rows.map((r) => Math.max(Number(r.x) || 0, Number(r.y) || 0)));
     const columns = rows.length ? Object.keys(rows[0]) : [];
     this.column = ["hat", "status", "group"].find((c) => columns.includes(c)) ?? "group";
@@ -143,6 +170,74 @@ class GridScene implements Scene {
     }
     this.low.width = this.size * GridScene.TILE;
     this.low.height = this.size * GridScene.TILE;
+    if (this.column === "status") {
+      for (const key of this.orderedKeys()) {
+        this.counts.set(key, this.steps.map((s) => (this.frames.get(s) ?? []).filter((r) => r.status === key).length));
+      }
+      this.chart = (ctx, width, height, index, t) => this.drawChart(ctx, width, height, index, t);
+    }
+  }
+
+  /** Returns the category values in the order healthy, sick, recovered, then any others. */
+  private orderedKeys(): string[] {
+    const order = ["healthy", "sick", "recovered"];
+    return [...this.hatColours.keys()].sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9));
+  }
+
+  /**
+   * Draws one line per status from the first step to the given position, in the status's hat colour.
+   * @param ctx Drawing context of the chart canvas.
+   * @param width Chart width in CSS pixels.
+   * @param height Chart height in CSS pixels.
+   * @param index Index of the current step.
+   * @param t Fraction of the way to the next step.
+   */
+  private drawChart(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
+    const left = 34;
+    const right = 10;
+    const top = 30;
+    const bottom = height - 26;
+    const last = this.steps.length - 1;
+    if (last === 0) {
+      ctx.fillStyle = FAINT;
+      ctx.fillRect(left, bottom, width - left - right, 1);
+      ctx.fillRect(left, top, 1, bottom - top);
+      label(ctx, "Counts appear after a run", (left + width - right) / 2, (top + bottom) / 2, "center");
+      return;
+    }
+    const next = Math.min(last, index + 1);
+    const max = Math.max(1, ...[...this.counts.values()].flat());
+    const x = (i: number) => left + ((width - left - right) * i) / Math.max(1, last);
+    const y = (v: number) => bottom - ((bottom - top) * v) / max;
+    ctx.fillStyle = FAINT;
+    ctx.fillRect(left, bottom, width - left - right, 1);
+    ctx.fillRect(left, top, 1, bottom - top);
+    label(ctx, "0", left - 6, bottom + 4, "right");
+    label(ctx, String(max), left - 6, top + 8, "right");
+    label(ctx, "step", (left + width - right) / 2, height - 6, "center");
+    label(ctx, String(this.steps[0]), left, height - 6);
+    label(ctx, String(this.steps[last]), width - right, height - 6, "right");
+    let legend = left;
+    for (const [key, values] of this.counts) {
+      const colour = this.hatColours.get(key)!;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (let i = 0; i <= index; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, x(i), y(values[i]));
+      const headX = lerp(x(index), x(next), t);
+      const headY = lerp(y(values[index]), y(values[next]), t);
+      ctx.lineTo(headX, headY);
+      ctx.stroke();
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(legend, 8, 12, 4);
+      const text = `${key} ${values[t < 0.5 ? index : next]}`;
+      label(ctx, text, legend + 16, 14);
+      legend += 16 + ctx.measureText(text).width + 14;
+    }
   }
 
   static accepts(rows: Row[]): boolean {
@@ -171,16 +266,28 @@ class GridScene implements Scene {
    * @param hat Hat colour.
    * @param id The villager's identifier.
    * @param sick Whether the villager is drawn with a green face.
+   * @param stride Walking frame. 0 and 1 lift alternate legs and raise the body by a pixel, -1 is standing.
    */
-  private static villager(ctx: CanvasRenderingContext2D, x: number, y: number, hat: string, id: string, sick: boolean): void {
+  private static villager(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    hat: string,
+    id: string,
+    sick: boolean,
+    stride: number,
+  ): void {
     const h = GridScene.hash(id);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.fillRect(x + 3, y + 11, 6, 1);
+    ctx.fillStyle = "#2f3640";
+    ctx.fillRect(x + 4, y + 9, 1, stride === 0 ? 1 : 2);
+    ctx.fillRect(x + 7, y + 9, 1, stride === 1 ? 1 : 2);
+    const lift = stride >= 0 ? 1 : 0;
     const px = (dx: number, dy: number, w: number, hh: number, colour: string) => {
       ctx.fillStyle = colour;
-      ctx.fillRect(x + dx, y + dy, w, hh);
+      ctx.fillRect(x + dx, y + dy - lift, w, hh);
     };
-    px(3, 11, 6, 1, "rgba(0, 0, 0, 0.18)");
-    px(4, 9, 1, 2, "#2f3640");
-    px(7, 9, 1, 2, "#2f3640");
     px(3, 6, 6, 3, GridScene.SHIRTS[h % GridScene.SHIRTS.length]);
     px(4, 4, 4, 2, sick ? GridScene.SICK_SKIN : GridScene.SKIN[Math.floor(h / 7) % GridScene.SKIN.length]);
     px(5, 5, 1, 1, "#2f3640");
@@ -190,20 +297,40 @@ class GridScene implements Scene {
     px(4, 2, 4, 1, "rgba(0, 0, 0, 0.2)");
   }
 
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, step: number): void {
-    const t = GridScene.TILE;
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
+    const tile = GridScene.TILE;
     const low = this.low.getContext("2d")!;
-    const grid = this.cells(step);
     for (let x = 1; x <= this.size; x++) {
       for (let y = 1; y <= this.size; y++) {
         low.fillStyle = (x + y) % 2 ? "#95c981" : "#9fd18b";
-        low.fillRect((x - 1) * t, (y - 1) * t, t, t);
-        const r = grid.get(`${x},${y}`);
-        if (r) {
-          const value = r[this.column] ?? "";
-          GridScene.villager(low, (x - 1) * t, (y - 1) * t, this.hatColours.get(value)!, r.identifier ?? "", value === "sick");
-        }
+        low.fillRect((x - 1) * tile, (y - 1) * tile, tile, tile);
       }
+    }
+    // Each villager is drawn on the way from its cell at this step to its cell at the next step.
+    // Its hat changes colour halfway, and a villager present at only one of the two steps is drawn for that half.
+    const from = this.byId.get(this.steps[index]) ?? new Map<string, Row>();
+    const to = this.byId.get(this.steps[Math.min(index + 1, this.steps.length - 1)]) ?? from;
+    const e = ease(t);
+    const sprites: { x: number; y: number; row: Row; id: string; stride: number }[] = [];
+    for (const id of new Set([...from.keys(), ...to.keys()])) {
+      const start = from.get(id);
+      const end = to.get(id);
+      if ((!start && t < 0.5) || (!end && t >= 0.5)) continue;
+      const a = start ?? end!;
+      const b = end ?? start!;
+      const moving = a.x !== b.x || a.y !== b.y;
+      sprites.push({
+        x: Math.round((lerp(Number(a.x), Number(b.x), e) - 1) * tile),
+        y: Math.round((lerp(Number(a.y), Number(b.y), e) - 1) * tile),
+        row: t < 0.5 ? a : b,
+        id,
+        stride: moving && t > 0 && t < 1 ? Math.floor(t * 4) % 2 : -1,
+      });
+    }
+    sprites.sort((p, q) => p.y - q.y);
+    for (const sprite of sprites) {
+      const value = sprite.row[this.column] ?? "";
+      GridScene.villager(low, sprite.x, sprite.y, this.hatColours.get(value)!, sprite.id, value === "sick", sprite.stride);
     }
     const side = Math.min(width, height);
     ctx.imageSmoothingEnabled = false;
@@ -215,9 +342,9 @@ class GridScene implements Scene {
     if (this.column === "status") {
       const counts = new Map<string, number>();
       for (const row of grid.values()) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
-      const order = ["healthy", "sick", "recovered"];
-      const keys = [...this.hatColours.keys()].sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9));
-      return keys.map((k) => `${k} ${counts.get(k) ?? 0}`).join(" · ");
+      return this.orderedKeys()
+        .map((k) => `${k} ${counts.get(k) ?? 0}`)
+        .join(" · ");
     }
     let shares = 0;
     let counted = 0;
@@ -278,7 +405,9 @@ class VillageScene implements Scene {
     this.aspect = recording.villages.length > 1 ? 0.62 : 0.7;
   }
 
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, step: number): void {
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
+    const next = this.steps[Math.min(index + 1, this.steps.length - 1)];
+    const step = t < 0.5 ? this.steps[index] : next;
     const n = this.recording.villages.length;
     const panel = width / n;
     const barSpace = this.resourceNames.size ? 26 * Math.max(...[...this.resourceNames.values()].map((v) => v.length)) : 0;
@@ -308,9 +437,11 @@ class VillageScene implements Scene {
         ctx.globalAlpha = 1;
       });
       const names = this.resourceNames.get(village) ?? [];
-      const current = this.resources.get(village)?.get(step) ?? [];
+      const before = this.resources.get(village)?.get(this.steps[index]) ?? [];
+      const after = this.resources.get(village)?.get(next) ?? before;
       names.forEach((name, k) => {
-        const quantity = Number(current.find((r) => r.name === name)?.quantity ?? 0);
+        const amount = (list: Row[]) => Number(list.find((r) => r.name === name)?.quantity ?? 0);
+        const quantity = Math.round(lerp(amount(before), amount(after), t));
         const y = height - barSpace + k * 26 + 6;
         const left = i * panel + 12;
         const full = panel - 24;
@@ -346,11 +477,21 @@ class WealthScene implements Scene {
     this.max = Math.max(1, ...rows.map((r) => Number(r.quantity) || 0));
   }
 
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, step: number): void {
-    const values = this.frames.get(step) ?? [];
+  /**
+   * Returns the number of resources at each quantity for one step.
+   * @param step A recorded step.
+   */
+  private histogram(step: number): number[] {
     const counts = new Array(this.max + 1).fill(0);
-    for (const v of values) counts[Math.max(0, Math.min(this.max, Math.round(v)))]++;
-    const top = Math.max(...counts, 1);
+    for (const v of this.frames.get(step) ?? []) counts[Math.max(0, Math.min(this.max, Math.round(v)))]++;
+    return counts;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
+    const before = this.histogram(this.steps[index]);
+    const after = this.histogram(this.steps[Math.min(index + 1, this.steps.length - 1)]);
+    const counts = before.map((c, i) => lerp(c, after[i], ease(t)));
+    const top = lerp(Math.max(...before, 1), Math.max(...after, 1), ease(t));
     const base = height - 22;
     const bar = (width - 20) / counts.length;
     counts.forEach((c, i) => {
@@ -402,7 +543,9 @@ class PathScene implements Scene {
     return rows.length > 0 && "latitude" in rows[0] && "longitude" in rows[0];
   }
 
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, step: number): void {
+  draw(ctx: CanvasRenderingContext2D, width: number, height: number, index: number, t: number): void {
+    const step = this.steps[index];
+    const nextStep = this.steps[Math.min(index + 1, this.steps.length - 1)];
     const b = this.bounds;
     const span = Math.max(b.maxLat - b.minLat, b.maxLon - b.minLon, 1e-9);
     const scale = (Math.min(width, height) - 30) / span;
@@ -415,6 +558,11 @@ class PathScene implements Scene {
     for (const trail of this.trails.values()) {
       const shown = trail.filter((p) => p.step <= step);
       if (!shown.length) continue;
+      const ahead = trail.find((p) => p.step > step && p.step <= nextStep);
+      if (ahead) {
+        const last = shown[shown.length - 1];
+        shown.push({ step, lat: lerp(last.lat, ahead.lat, ease(t)), lon: lerp(last.lon, ahead.lon, ease(t)) });
+      }
       ctx.strokeStyle = COLOURS[colour++ % COLOURS.length];
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -448,10 +596,15 @@ export class ModelPlayer {
   private scrub: HTMLInputElement;
   private stats: HTMLElement;
   private start: HTMLButtonElement | null;
+  private chartWrap: HTMLElement;
+  private chartCanvas: HTMLCanvasElement;
   private scene: Scene | null = null;
-  private index = 0;
+  /** Current position as a fractional index into the recorded steps. */
+  private position = 0;
+  private shownIndex = -1;
   private playing = false;
-  private timer: number | undefined;
+  private frame: number | undefined;
+  private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /**
    * Connects the player to its canvas and controls.
@@ -467,6 +620,8 @@ export class ModelPlayer {
     this.scrub = root.querySelector("[data-scrub]")!;
     this.stats = root.querySelector("[data-player-stats]")!;
     this.start = root.querySelector("[data-start]");
+    this.chartWrap = root.querySelector("[data-chart-wrap]")!;
+    this.chartCanvas = root.querySelector("[data-chart]")!;
     this.playButton.addEventListener("click", () => (this.playing ? this.pause() : this.play()));
     this.scrub.addEventListener("input", () => {
       this.pause();
@@ -542,47 +697,94 @@ export class ModelPlayer {
   private play(): void {
     const scene = this.scene;
     if (!scene) return;
-    if (this.index >= scene.steps.length - 1) this.show(0);
+    const last = scene.steps.length - 1;
+    if (this.position >= last) this.show(0);
     this.playing = true;
     this.playButton.textContent = "Pause";
     // The replay takes about eight seconds whatever the number of steps.
     const perSecond = Math.max(2, Math.min(45, scene.steps.length / 8));
-    this.timer = window.setInterval(() => {
-      if (this.index >= scene.steps.length - 1) {
+    let previous = performance.now();
+    const tick = (now: number) => {
+      // The elapsed time is capped so that returning to a hidden tab does not skip ahead.
+      const seconds = Math.min(0.1, (now - previous) / 1000);
+      previous = now;
+      const position = Math.min(last, this.position + seconds * perSecond);
+      this.render(this.reduceMotion ? Math.floor(position) : position, position);
+      if (position >= last) {
         this.pause();
         this.playButton.textContent = "Replay";
         return;
       }
-      this.show(this.index + 1);
-    }, 1000 / perSecond);
+      this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
   }
 
   private pause(): void {
-    window.clearInterval(this.timer);
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.playing = false;
     this.playButton.textContent = "Play";
   }
 
   /**
-   * Draws one recorded step and updates the caption.
+   * Draws one recorded step.
    * @param index Position of the step in the list of recorded steps.
    */
   private show(index: number): void {
+    this.shownIndex = -1;
+    this.render(index, index);
+  }
+
+  /**
+   * Draws the scene at a fractional position between recorded steps, and updates the slider and caption
+   * when the nearest step changes.
+   * @param drawn The position to draw.
+   * @param position The playback position, which differs from drawn only when motion is reduced.
+   */
+  private render(drawn: number, position: number): void {
     const scene = this.scene;
     if (!scene) return;
-    this.index = index;
-    this.scrub.value = String(index);
-    const step = scene.steps[index];
+    this.position = position;
+    const index = Math.floor(drawn);
+    const t = drawn - index;
     const ratio = window.devicePixelRatio || 1;
     const width = this.canvas.clientWidth;
     const height = Math.round(width * scene.aspect);
-    this.canvas.style.height = `${height}px`;
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
-    const ctx = this.canvas.getContext("2d")!;
+    scene.draw(ModelPlayer.prepare(this.canvas, width, scene.aspect, ratio), width, height, index, t);
+    this.chartWrap.hidden = !scene.chart;
+    if (scene.chart) {
+      const chartWidth = this.chartCanvas.clientWidth;
+      const aspect = Math.min(height, Math.round(chartWidth * 0.8)) / Math.max(1, chartWidth);
+      const chart = ModelPlayer.prepare(this.chartCanvas, chartWidth, aspect, ratio);
+      scene.chart(chart, chartWidth, Math.round(chartWidth * aspect), index, t);
+    }
+    const nearest = Math.round(position);
+    if (nearest !== this.shownIndex) {
+      this.shownIndex = nearest;
+      this.scrub.value = String(nearest);
+      const step = scene.steps[nearest];
+      this.stats.textContent = `step ${step} of ${scene.steps[scene.steps.length - 1]} · ${scene.caption(step)}`;
+    }
+  }
+
+  /**
+   * Sizes a canvas for its displayed width and the device pixel ratio, and returns its cleared drawing context.
+   * The canvas is only resized when its size changes, because resizing reallocates its pixels on every frame.
+   * @param canvas The canvas to draw on.
+   * @param width Displayed width in CSS pixels.
+   * @param aspect Height as a fraction of the width.
+   * @param ratio Device pixel ratio.
+   */
+  private static prepare(canvas: HTMLCanvasElement, width: number, aspect: number, ratio: number): CanvasRenderingContext2D {
+    const height = Math.round(width * aspect);
+    if (canvas.style.height !== `${height}px`) canvas.style.height = `${height}px`;
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    const ctx = canvas.getContext("2d")!;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    scene.draw(ctx, width, height, step);
-    this.stats.textContent = `step ${step} of ${scene.steps[scene.steps.length - 1]} · ${scene.caption(step)}`;
+    return ctx;
   }
 }

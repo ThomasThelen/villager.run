@@ -20,7 +20,7 @@ const code = [...markdown.matchAll(/^```r([^\n]*)\n([\s\S]*?)^```/gm)]
   .map((block) => block[2])
   .join("\n");
 
-const previews = import.meta.glob<Record<string, string>>("../data/previews/*.json", { import: "default", eager: true });
+const previews = import.meta.glob<{ seconds: number; files: Record<string, string> }>("../data/previews/*.json", { import: "default", eager: true });
 const preview = previews[`../data/previews/${frontmatter.slug}.json`];
 ---
 

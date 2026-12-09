@@ -1,5 +1,6 @@
-// Runs every model on the site in webR and saves the first recorded step of its results to src/data/previews.
-// The site shows these first frames before a visitor runs a model. Run it with `npm run previews`.
+// Runs every model on the site in webR and saves its run time and the first recorded step of its results to
+// src/data/previews. The site shows these first frames before a visitor runs a model, and uses the run time to
+// fill the progress bar while the model runs. Run it with `npm run previews`.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { WebR } from "webr";
 
@@ -40,9 +41,10 @@ class PreviewBuilder {
   }
 
   /**
-   * Runs one model in a fresh webR and returns the first step of each results file.
+   * Runs one model in a fresh webR and returns its run time and the first step of each results file.
    * @param {{code: string, devVersion: boolean}} model
-   * @returns {Promise<Record<string, string>>} CSV text keyed by path relative to the working directory.
+   * @returns {Promise<{seconds: number, files: Record<string, string>}>} The run time in seconds, and CSV text keyed
+   *   by path relative to the working directory.
    */
   async firstStep(model) {
     const webR = new WebR();
@@ -54,7 +56,9 @@ class PreviewBuilder {
         await webR.installPackages(["villager"], { quiet: true });
       }
       const shelter = await new webR.Shelter();
+      const startedAt = performance.now();
       await shelter.captureR(`pdf(NULL)\n${model.code}`, { captureGraphics: false });
+      const seconds = Math.round((performance.now() - startedAt) / 100) / 10;
       await shelter.purge();
       const listing = await webR.evalRString(`local({
         files <- list.files("results", "\\\\.csv$", recursive = TRUE, full.names = TRUE)
@@ -68,7 +72,7 @@ class PreviewBuilder {
       for (const path of listing.split("\n").filter(Boolean)) {
         files[path] = new TextDecoder().decode(await webR.FS.readFile(`/home/web_user/${path}`));
       }
-      return files;
+      return { seconds, files };
     } finally {
       webR.close();
     }
@@ -76,9 +80,9 @@ class PreviewBuilder {
 
   async build() {
     for (const [name, model] of this.models()) {
-      const files = await this.firstStep(model);
-      writeFileSync(`${this.root}/src/data/previews/${name}.json`, `${JSON.stringify(files, null, 2)}\n`);
-      console.log(`${name}: ${Object.keys(files).length} files`);
+      const preview = await this.firstStep(model);
+      writeFileSync(`${this.root}/src/data/previews/${name}.json`, `${JSON.stringify(preview, null, 2)}\n`);
+      console.log(`${name}: ${preview.seconds}s, ${Object.keys(preview.files).length} files`);
     }
   }
 }
