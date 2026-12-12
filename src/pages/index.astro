@@ -127,7 +127,8 @@ const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filte
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     gap: 3.5rem;
-    align-items: center;
+    /* Top alignment keeps the text in place when the simulation's settings panel makes its column taller */
+    align-items: start;
   }
 
   @media (max-width: 900px) {
