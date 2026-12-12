@@ -145,7 +145,10 @@ class PreviewBuilder {
     const compacted = {};
     for (const [path, text] of Object.entries(files)) {
       const short = text.replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "$1");
-      const rows = short.split("\n").filter(Boolean).map((line) => PreviewBuilder.values(line));
+      const rows = short
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => PreviewBuilder.values(line));
       const keep = rows[0].map((_, i) => rows.slice(1).some((row) => row[i] !== "NA"));
       compacted[path] = `${rows.map((row) => row.filter((_, i) => keep[i]).join(",")).join("\n")}\n`;
     }
@@ -168,7 +171,7 @@ class PreviewBuilder {
       const column = PreviewBuilder.values(header).indexOf("step");
       const steps = rows.map((row) => Number(PreviewBuilder.values(row)[column]));
       const last = Math.max(...steps);
-      const kept = rows.filter((row, i) => steps[i] % every === 0 || steps[i] === last);
+      const kept = rows.filter((_row, i) => steps[i] % every === 0 || steps[i] === last);
       thinned[path] = `${[header, ...kept].join("\n")}\n`;
     }
     return thinned;

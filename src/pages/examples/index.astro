@@ -3,35 +3,41 @@ import Base from "../../layouts/Base.astro";
 import { examples } from "../../data/site";
 ---
 
-<Base title="Examples" description="Complete agent-based models built with villager, each with the R code to run and analyse it.">
+<Base
+  title="Examples"
+  description="Complete agent-based models built with villager, each with the R code to run and analyse it."
+>
   <div class="wrap page">
     <header>
       <div class="eyebrow">Examples</div>
       <h1>Learn from working models</h1>
       <p class="lede">
-        Each example is a complete model you can paste into R. It includes the initial condition, the model, the
-        code to run it and the code to analyse the results.
+        Each example is a complete model you can paste into R. It includes the initial condition, the model, the code to
+        run it and the code to analyse the results.
       </p>
     </header>
     <ol class="list">
-      {
-        examples.map((e, i) => (
-          <li>
-            <a href={`/examples/${e.slug}/`}>
-              <span class="num">{String(i + 1).padStart(2, "0")}</span>
-              <div>
-                <h2>{e.title}</h2>
-                <p>{e.summary}</p>
-              </div>
-              <span class="arrow" aria-hidden="true">→</span>
-            </a>
-          </li>
-        ))
-      }
+      {examples.map((e, i) => (
+        <li>
+          <a href={`/examples/${e.slug}/`}>
+            <span class="num">{String(i + 1).padStart(2, "0")}</span>
+            <div>
+              <h2>{e.title}</h2>
+              <p>{e.summary}</p>
+            </div>
+            <span class="arrow" aria-hidden="true">
+              →
+            </span>
+          </a>
+        </li>
+      ))}
     </ol>
     <p class="contribute">
-      Built a model with villager? <a href="https://github.com/zizroc/villager/issues" target="_blank" rel="noopener">Open an issue</a> to have it
-      added here.
+      Built a model with villager?{" "}
+      <a href="https://github.com/zizroc/villager/issues" target="_blank" rel="noopener">
+        Open an issue
+      </a>{" "}
+      to have it added here.
     </p>
   </div>
 </Base>
@@ -65,7 +71,9 @@ import { examples } from "../../data/site";
     border-radius: var(--radius);
     color: var(--text);
     text-decoration: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
   }
 
   .list a:hover {

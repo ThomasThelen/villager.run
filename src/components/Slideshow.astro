@@ -17,40 +17,48 @@ const { slides } = Astro.props;
   </div>
   <div class="info">
     <div class="slides" aria-live="off" data-slides>
-      {
-        slides.map((s, i) => (
-          <div
-            class="slide"
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${i + 1} of ${slides.length}`}
-            hidden={i !== 0}
-            data-slide={s.slug}
-            data-kind={s.animation}
-          >
-            <p class="count">
-              {i + 1} / {slides.length}
-            </p>
-            <h3>{s.title}</h3>
-            <p class="summary">{s.summary}</p>
-            <a class="open" href={`/examples/${s.slug}/`}>
-              Open the example →
-            </a>
-          </div>
-        ))
-      }
+      {slides.map((s, i) => (
+        <div
+          class="slide"
+          role="group"
+          aria-roledescription="slide"
+          aria-label={`${i + 1} of ${slides.length}`}
+          hidden={i !== 0}
+          data-slide={s.slug}
+          data-kind={s.animation}
+        >
+          <p class="count">
+            {i + 1} / {slides.length}
+          </p>
+          <h3>{s.title}</h3>
+          <p class="summary">{s.summary}</p>
+          <a class="open" href={`/examples/${s.slug}/`}>
+            Open the example →
+          </a>
+        </div>
+      ))}
     </div>
     <div class="controls">
-      <button type="button" class="arrow" data-prev aria-label="Previous model">←</button>
+      <button type="button" class="arrow" data-prev aria-label="Previous model">
+        ←
+      </button>
       <div class="dots">
-        {
-          slides.map((s, i) => (
-            <button type="button" class="dot" data-dot={i} aria-label={`Show ${s.title}`} aria-current={i === 0 ? "true" : undefined} />
-          ))
-        }
+        {slides.map((s, i) => (
+          <button
+            type="button"
+            class="dot"
+            data-dot={i}
+            aria-label={`Show ${s.title}`}
+            aria-current={i === 0 ? "true" : undefined}
+          />
+        ))}
       </div>
-      <button type="button" class="arrow" data-next aria-label="Next model">→</button>
-      <button type="button" class="pause" data-pause>Pause</button>
+      <button type="button" class="arrow" data-next aria-label="Next model">
+        →
+      </button>
+      <button type="button" class="pause" data-pause>
+        Pause
+      </button>
     </div>
   </div>
 </div>
@@ -82,7 +90,7 @@ const { slides } = Astro.props;
      * Connects the slideshow to its controls and starts it once it scrolls into view.
      * @param root The element with the data-slideshow attribute.
      */
-    constructor(private root: HTMLElement) {
+    constructor(root: HTMLElement) {
       this.slides = [...root.querySelectorAll<HTMLElement>("[data-slide]")];
       this.dots = [...root.querySelectorAll<HTMLButtonElement>("[data-dot]")];
       this.pauseButton = root.querySelector("[data-pause]")!;
@@ -133,7 +141,11 @@ const { slides } = Astro.props;
       this.slides.forEach((slide, i) => (slide.hidden = i !== this.index));
       this.dots.forEach((dot, i) => {
         dot.style.setProperty("--progress", "0");
-        i === this.index ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current");
+        if (i === this.index) {
+          dot.setAttribute("aria-current", "true");
+        } else {
+          dot.removeAttribute("aria-current");
+        }
       });
       const slide = this.slides[this.index];
       const shown = this.index;

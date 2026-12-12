@@ -2,6 +2,7 @@
 import Base from "./Base.astro";
 import RunnableModel from "../components/RunnableModel.astro";
 import { examples } from "../data/site";
+import { runnableCode } from "../scripts/example-code";
 
 interface Props {
   frontmatter: { slug: string };
@@ -12,37 +13,37 @@ const index = examples.findIndex((e) => e.slug === frontmatter.slug);
 const example = examples[index];
 const next = examples[(index + 1) % examples.length];
 
-// The runner gets every R code block on the page except those whose fence is marked "norun".
 const sources = import.meta.glob<string>("../pages/examples/*.md", { query: "?raw", import: "default", eager: true });
-const markdown = sources[`../pages/examples/${frontmatter.slug}.md`] ?? "";
-const code = [...markdown.matchAll(/^```r([^\n]*)\n([\s\S]*?)^```/gm)]
-  .filter((block) => !block[1].includes("norun"))
-  .map((block) => block[2])
-  .join("\n");
+const code = runnableCode(sources[`../pages/examples/${frontmatter.slug}.md`] ?? "");
 
-const previews = import.meta.glob<{ seconds: number; files: Record<string, string> }>("../data/previews/*.json", { import: "default", eager: true });
+const previews = import.meta.glob<{ seconds: number; files: Record<string, string> }>("../data/previews/*.json", {
+  import: "default",
+  eager: true,
+});
 const preview = previews[`../data/previews/${frontmatter.slug}.json`];
 ---
 
 <Base title={example.title} description={example.summary}>
   <article class="wrap example">
-    <a class="back" href="/examples/">← All examples</a>
+    <a class="back" href="/examples/">
+      ← All examples
+    </a>
     <header>
       <div class="eyebrow">Example</div>
       <h1>{example.title}</h1>
       <p class="lede">{example.summary}</p>
-      <a class="jump" href="#run-it">Run this example in your browser ↓</a>
+      <a class="jump" href="#run-it">
+        Run this example in your browser ↓
+      </a>
     </header>
-    {
-      example.devOnly && (
-        <div class="callout">
-          <p>
-            This example uses the village manager, which was added in villager 2.1.0. The browser's package repository
-            still has villager 2.0.0, so the runner below installs villager from R-universe.
-          </p>
-        </div>
-      )
-    }
+    {example.devOnly && (
+      <div class="callout">
+        <p>
+          This example uses the village manager, which was added in villager 2.1.0. The browser's package repository
+          still has villager 2.0.0, so the runner below installs villager from R-universe.
+        </p>
+      </div>
+    )}
     <div class="prose">
       <slot />
     </div>
@@ -58,7 +59,9 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
       />
     </section>
     <aside class="foot">
-      <a class="btn btn-ghost" href={`/examples/${next.slug}/`}>Next: {next.title} →</a>
+      <a class="btn btn-ghost" href={`/examples/${next.slug}/`}>
+        Next: {next.title} →
+      </a>
     </aside>
   </article>
 </Base>
@@ -101,5 +104,4 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
     align-items: center;
     gap: 1rem;
   }
-
 </style>

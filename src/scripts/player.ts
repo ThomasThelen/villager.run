@@ -120,7 +120,13 @@ function ease(t: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign = "left"): void {
+function label(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  align: CanvasTextAlign = "left",
+): void {
   ctx.fillStyle = TEXT;
   ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
   ctx.textAlign = align;
@@ -236,10 +242,23 @@ class Pixel {
    * @param width Box width.
    * @param height Box height.
    */
-  static blit(ctx: CanvasRenderingContext2D, low: HTMLCanvasElement, x: number, y: number, width: number, height: number): void {
+  static blit(
+    ctx: CanvasRenderingContext2D,
+    low: HTMLCanvasElement,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void {
     const scale = Math.min(width / low.width, height / low.height);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(low, x + (width - low.width * scale) / 2, y + (height - low.height * scale) / 2, low.width * scale, low.height * scale);
+    ctx.drawImage(
+      low,
+      x + (width - low.width * scale) / 2,
+      y + (height - low.height * scale) / 2,
+      low.width * scale,
+      low.height * scale,
+    );
   }
 }
 
@@ -272,7 +291,8 @@ class GridScene implements Scene {
   constructor(rows: Row[]) {
     this.frames = byStep(rows.filter(isAlive));
     this.steps = sortedSteps(this.frames);
-    for (const [step, list] of this.frames) this.byId.set(step, new Map(list.map((r, i) => [r.identifier ?? `row ${i}`, r])));
+    for (const [step, list] of this.frames)
+      this.byId.set(step, new Map(list.map((r, i) => [r.identifier ?? `row ${i}`, r])));
     this.size = Math.max(1, ...rows.map((r) => Math.max(Number(r.x) || 0, Number(r.y) || 0)));
     const columns = rows.length ? Object.keys(rows[0]) : [];
     this.column = ["hat", "status", "group"].find((c) => columns.includes(c)) ?? "group";
@@ -280,13 +300,19 @@ class GridScene implements Scene {
     for (const r of rows) {
       const value = r[this.column] ?? "";
       if (this.hatColours.has(value)) continue;
-      this.hatColours.set(value, GridScene.HATS[value.toLowerCase()] ?? fallback[this.hatColours.size % fallback.length]);
+      this.hatColours.set(
+        value,
+        GridScene.HATS[value.toLowerCase()] ?? fallback[this.hatColours.size % fallback.length],
+      );
     }
     this.low.width = this.size * GridScene.TILE;
     this.low.height = this.size * GridScene.TILE;
     if (this.column === "status") {
       for (const key of this.orderedKeys()) {
-        this.counts.set(key, this.steps.map((s) => (this.frames.get(s) ?? []).filter((r) => r.status === key).length));
+        this.counts.set(
+          key,
+          this.steps.map((s) => (this.frames.get(s) ?? []).filter((r) => r.status === key).length),
+        );
       }
       this.chart = (ctx, width, height, index, t) => this.drawChart(ctx, width, height, index, t);
     }
@@ -550,7 +576,9 @@ class VillageScene implements Scene {
 
   /** Returns the height of the resource bars below the field. */
   private barSpace(): number {
-    return this.resourceNames.size ? VillageScene.BAR * Math.max(...[...this.resourceNames.values()].map((v) => v.length)) : 0;
+    return this.resourceNames.size
+      ? VillageScene.BAR * Math.max(...[...this.resourceNames.values()].map((v) => v.length))
+      : 0;
   }
 
   /**
@@ -617,7 +645,9 @@ class VillageScene implements Scene {
     const panel = this.cols * tile * scale;
     this.recording.villages.forEach((village, v) => {
       const x0 = left + v * (this.cols + 1) * tile * scale;
-      const living = [...(t < 0.5 ? from : to).values()].filter((p) => p.village === v && !p.transit && isAlive(p.row)).length;
+      const living = [...(t < 0.5 ? from : to).values()].filter(
+        (p) => p.village === v && !p.transit && isAlive(p.row),
+      ).length;
       label(ctx, `${village} · ${living} living`, x0 + panel / 2, 15, "center");
       const names = this.resourceNames.get(village) ?? [];
       const before = this.resources.get(village)?.get(this.steps[index]) ?? [];
@@ -637,7 +667,9 @@ class VillageScene implements Scene {
 
   caption(step: number): string {
     const here = [...(this.places.get(step)?.values() ?? [])];
-    const parts = this.recording.villages.map((v, i) => `${v} ${here.filter((p) => p.village === i && !p.transit && isAlive(p.row)).length}`);
+    const parts = this.recording.villages.map(
+      (v, i) => `${v} ${here.filter((p) => p.village === i && !p.transit && isAlive(p.row)).length}`,
+    );
     return `living: ${parts.join(", ")}`;
   }
 }
@@ -658,7 +690,9 @@ class MarketScene implements Scene {
   constructor(agents: Row[], resources: Row[]) {
     const steps = byStep(resources);
     this.steps = sortedSteps(steps);
-    this.wealth = new Map([...steps].map(([s, list]) => [s, new Map(list.map((r) => [r.name, Number(r.quantity) || 0]))]));
+    this.wealth = new Map(
+      [...steps].map(([s, list]) => [s, new Map(list.map((r) => [r.name, Number(r.quantity) || 0]))]),
+    );
     this.frames = new Map([...steps].map(([s, list]) => [s, list.map((r) => Number(r.quantity) || 0)]));
     this.max = Math.max(1, ...resources.map((r) => Number(r.quantity) || 0));
     const first = byStep(agents).get(sortedSteps(byStep(agents))[0]) ?? [];
@@ -743,7 +777,10 @@ class PathScene implements Scene {
     const cy = height / 2;
     const midLon = (b.minLon + b.maxLon) / 2;
     const midLat = (b.minLat + b.maxLat) / 2;
-    const at = (p: { lat: number; lon: number }): [number, number] => [cx + (p.lon - midLon) * scale, cy - (p.lat - midLat) * scale];
+    const at = (p: { lat: number; lon: number }): [number, number] => [
+      cx + (p.lon - midLon) * scale,
+      cy - (p.lat - midLat) * scale,
+    ];
     ctx.fillStyle = "#eef6e8";
     ctx.fillRect(0, 0, width, height);
     let colour = 0;
@@ -767,7 +804,15 @@ class PathScene implements Scene {
       const [hx, hy] = at(shown[shown.length - 1]);
       const sprite = this.sprite.getContext("2d")!;
       sprite.clearRect(0, 0, Pixel.TILE, Pixel.TILE);
-      Pixel.villager(sprite, 0, 0, COLOURS[(colour - 1) % COLOURS.length], id, false, ahead && t > 0 && t < 1 ? Math.floor(t * 4) % 2 : -1);
+      Pixel.villager(
+        sprite,
+        0,
+        0,
+        COLOURS[(colour - 1) % COLOURS.length],
+        id,
+        false,
+        ahead && t > 0 && t < 1 ? Math.floor(t * 4) % 2 : -1,
+      );
       const size = Pixel.TILE * 4;
       Pixel.blit(ctx, this.sprite, hx - size / 2, hy - size + 4, size, size);
     }
@@ -778,7 +823,10 @@ class PathScene implements Scene {
     if (!first) return "";
     const shown = first.filter((p) => p.step <= step);
     const last = shown[shown.length - 1] ?? first[0];
-    const km = Math.hypot((last.lat - first[0].lat) * 111, (last.lon - first[0].lon) * 111 * Math.cos((last.lat * Math.PI) / 180));
+    const km = Math.hypot(
+      (last.lat - first[0].lat) * 111,
+      (last.lon - first[0].lon) * 111 * Math.cos((last.lat * Math.PI) / 180),
+    );
     return `${km.toFixed(2)} km from the start`;
   }
 }
@@ -818,7 +866,12 @@ function buildScene(kind: SceneKind, files: Map<string, string>): Scene | null {
  * @param height Displayed height in CSS pixels.
  * @param setWidth Whether to set the displayed width, for a canvas whose width CSS does not set.
  */
-function prepareCanvas(canvas: HTMLCanvasElement, width: number, height: number, setWidth = false): CanvasRenderingContext2D {
+function prepareCanvas(
+  canvas: HTMLCanvasElement,
+  width: number,
+  height: number,
+  setWidth = false,
+): CanvasRenderingContext2D {
   const ratio = window.devicePixelRatio || 1;
   if (setWidth && canvas.style.width !== `${width}px`) canvas.style.width = `${width}px`;
   if (canvas.style.height !== `${height}px`) canvas.style.height = `${height}px`;
@@ -926,7 +979,9 @@ export class Reel {
     const drawn = this.reduceMotion ? Math.floor(this.position) : this.position;
     const index = Math.floor(drawn);
     // The canvas keeps the scene's shape and is as large as fits the parent element.
-    const aspect = (scene.heightFor ? scene.heightFor(box.clientWidth) : box.clientWidth * scene.aspect) / Math.max(1, box.clientWidth);
+    const aspect =
+      (scene.heightFor ? scene.heightFor(box.clientWidth) : box.clientWidth * scene.aspect) /
+      Math.max(1, box.clientWidth);
     const width = Math.floor(Math.min(box.clientWidth, box.clientHeight / aspect));
     const height = scene.heightFor ? scene.heightFor(width) : Math.round(width * scene.aspect);
     scene.draw(prepareCanvas(this.canvas, width, height, true), width, height, index, drawn - index);

@@ -5,6 +5,7 @@ import { Code } from "astro:components";
 import Slideshow from "../components/Slideshow.astro";
 import Sprite from "../components/Sprite.astro";
 import { examples, structuredData } from "../data/site";
+import farm from "../data/home-model.R?raw";
 
 const install = `install.packages("villager")`;
 
@@ -31,55 +32,38 @@ const parts = [
   },
 ];
 
-const farm = `library(villager)
-
-# Runs once. Ten villagers and a store of corn.
-initial_condition <- function(current_state, model_data,
-                              agent_mgr, resource_mgr) {
-  for (i in 1:10) {
-    agent_mgr$add_agent(agent$new(health = 100))
-  }
-  corn <- resource$new(name = "corn", quantity = 20)
-  resource_mgr$add_resource(corn)
-}
-
-# Runs every step. The field grows corn, and each
-# villager eats one cob or goes hungry.
-eat <- function(current_state, previous_state, model_data,
-                agent_mgr, resource_mgr, village_mgr) {
-  corn <- resource_mgr$get_resource("corn")
-  corn$quantity <- corn$quantity + 8
-  for (person in agent_mgr$get_living_agents()) {
-    if (corn$quantity > 0) {
-      corn$quantity <- corn$quantity - 1
-    } else {
-      person$health <- person$health - 10
-    }
-  }
-}
-
-farm <- village$new("farm", initial_condition, eat)
-simulation$new(30, list(farm))$run_model()`;
-
 // The slideshow starts with the examples whose replays change the most on screen.
-const order = ["segregation", "wealth-exchange", "carrying-capacity", "migration", "epidemic", "population-growth", "custom-agents"];
+const order = [
+  "segregation",
+  "wealth-exchange",
+  "carrying-capacity",
+  "migration",
+  "epidemic",
+  "population-growth",
+  "custom-agents",
+];
 const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filter(Boolean);
 ---
+
 <Base structuredData={structuredData.package}>
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
         <h1>Agent-based models for R</h1>
-        <p class="lede">
-          villager is a framework for building and running agent-based simulations in R.
-        </p>
+        <p class="lede">villager is a framework for building and running agent-based simulations in R.</p>
         <div class="install" data-copy>
-          <span class="prompt" aria-hidden="true">&gt;</span>
+          <span class="prompt" aria-hidden="true">
+            &gt;
+          </span>
           <code data-copy-source>{install}</code>
         </div>
         <div class="ctas">
-          <a class="btn btn-primary" href="/get-started/">Get started</a>
-          <a class="btn btn-ghost" href="/examples/epidemic/">Try it in your browser</a>
+          <a class="btn btn-primary" href="/get-started/">
+            Get started
+          </a>
+          <a class="btn btn-ghost" href="/examples/epidemic/">
+            Try it in your browser
+          </a>
         </div>
       </div>
       <HeroSim />
@@ -90,21 +74,17 @@ const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filte
     <div class="wrap split">
       <div>
         <h2>Agents, resources and villages</h2>
-        <p class="lede">
-          The villager framework uses villages, agents, and resources.
-        </p>
+        <p class="lede">The villager framework uses villages, agents, and resources.</p>
         <ul class="parts">
-          {
-            parts.map((part) => (
-              <li>
-                <Sprite kind={part.sprite} />
-                <div>
-                  <h3>{part.title}</h3>
-                  <p set:html={part.body} />
-                </div>
-              </li>
-            ))
-          }
+          {parts.map((part) => (
+            <li>
+              <Sprite kind={part.sprite} />
+              <div>
+                <h3>{part.title}</h3>
+                <p set:html={part.body} />
+              </div>
+            </li>
+          ))}
         </ul>
       </div>
       <figure class="code-card">
@@ -112,7 +92,7 @@ const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filte
           <span>farm.R</span>
           <span>A complete model</span>
         </figcaption>
-        <Code code={farm} lang="r" theme="github-light" />
+        <Code code={farm.trimEnd()} lang="r" theme="github-light" />
       </figure>
     </div>
   </section>
@@ -126,7 +106,9 @@ const slides = order.map((slug) => examples.find((e) => e.slug === slug)!).filte
             Each of these replays a run of an example model. Open one to read how it works and run it in your browser.
           </p>
         </div>
-        <a class="btn btn-ghost" href="/examples/">All examples →</a>
+        <a class="btn btn-ghost" href="/examples/">
+          All examples →
+        </a>
       </div>
       <Slideshow slides={slides} />
     </div>
