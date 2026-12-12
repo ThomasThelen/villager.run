@@ -68,11 +68,13 @@ const { slides } = Astro.props;
     private pauseButton: HTMLButtonElement;
     private live: HTMLElement;
     private reel: Reel;
-    private recordings = new Map<string, Promise<Map<string, string>>>();
+    private requests = new Map<string, Promise<Map<string, string>>>();
+    private recordings = new Map<string, Map<string, string>>();
     private index = 0;
     /** Whether replays play and the next slide follows on its own. */
     private autoplay = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     private visible = false;
+    private started = false;
     private ready = false;
     private hold: number | undefined;
 
@@ -85,7 +87,9 @@ const { slides } = Astro.props;
       this.dots = [...root.querySelectorAll<HTMLButtonElement>("[data-dot]")];
       this.pauseButton = root.querySelector("[data-pause]")!;
       this.live = root.querySelector("[data-slides]")!;
-      this.reel = new Reel(root.querySelector("[data-reel]")!, root.querySelector("[data-reel-caption]")!);
+      this.reel = new Reel(root.querySelector("[data-reel]")!, root.querySelector("[data-reel-caption]")!, (progress) =>
+        this.dots[this.index].style.setProperty("--progress", progress.toFixed(4)),
+      );
       root.querySelector("[data-prev]")!.addEventListener("click", () => this.go(this.index - 1));
       root.querySelector("[data-next]")!.addEventListener("click", () => this.go(this.index + 1));
       this.dots.forEach((dot, i) => dot.addEventListener("click", () => this.go(i)));
@@ -101,10 +105,11 @@ const { slides } = Astro.props;
         if (!this.visible) {
           this.reel.pause();
           window.clearTimeout(this.hold);
-        } else if (!this.ready) {
+        } else if (!this.started) {
+          this.started = true;
           this.show(0);
         } else {
-          this.playCurrent();
+          this.resume();
         }
       }).observe(root);
     }
@@ -124,24 +129,41 @@ const { slides } = Astro.props;
      */
     private show(index: number): void {
       window.clearTimeout(this.hold);
-      this.reel.pause();
       this.index = (index + this.slides.length) % this.slides.length;
       this.slides.forEach((slide, i) => (slide.hidden = i !== this.index));
-      this.dots.forEach((dot, i) => (i === this.index ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current")));
+      this.dots.forEach((dot, i) => {
+        dot.style.setProperty("--progress", "0");
+        i === this.index ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current");
+      });
       const slide = this.slides[this.index];
       const shown = this.index;
       this.ready = false;
-      this.recording(slide.dataset.slide!)
-        .then((files) => {
-          if (shown !== this.index) return;
-          this.ready = this.reel.load(slide.dataset.kind as SceneKind, files);
-          this.playCurrent();
-        })
-        .catch(() => {
-          if (shown !== this.index) return;
-          this.root.querySelector("[data-reel-caption]")!.textContent = "This recording could not be loaded.";
-        });
+      const loaded = this.recordings.get(slide.dataset.slide!);
+      if (loaded) {
+        this.load(slide, loaded);
+      } else {
+        this.reel.clear("Loading the recording…");
+        this.showPauseLabel();
+        this.recording(slide.dataset.slide!)
+          .then((files) => {
+            if (shown === this.index) this.load(slide, files);
+          })
+          .catch(() => {
+            if (shown === this.index) this.reel.clear("This recording could not be loaded.");
+          });
+      }
       this.recording(this.slides[(this.index + 1) % this.slides.length].dataset.slide!).catch(() => undefined);
+    }
+
+    /**
+     * Draws the first step of a slide's recording and plays it when autoplay is on.
+     * @param slide The slide element.
+     * @param files The CSV files of the slide's recorded run.
+     */
+    private load(slide: HTMLElement, files: Map<string, string>): void {
+      this.ready = this.reel.load(slide.dataset.kind as SceneKind, files);
+      this.showPauseLabel();
+      this.playCurrent();
     }
 
     /**
@@ -149,44 +171,61 @@ const { slides } = Astro.props;
      * @param slug The example's slug.
      */
     private recording(slug: string): Promise<Map<string, string>> {
-      if (!this.recordings.has(slug)) {
+      if (!this.requests.has(slug)) {
         const request = fetch(`/recordings/${slug}.json`)
           .then((response) => {
             if (!response.ok) throw new Error(`${response.status}`);
             return response.json() as Promise<Record<string, string>>;
           })
-          .then((files) => new Map(Object.entries(files)));
-        request.catch(() => this.recordings.delete(slug));
-        this.recordings.set(slug, request);
+          .then((files) => {
+            const recording = new Map(Object.entries(files));
+            this.recordings.set(slug, recording);
+            return recording;
+          });
+        request.catch(() => this.requests.delete(slug));
+        this.requests.set(slug, request);
       }
-      return this.recordings.get(slug)!;
+      return this.requests.get(slug)!;
     }
 
-    /** Plays the current slide's replay when autoplay is on and the slideshow is on screen. */
+    /** Plays the current slide's replay from where it stopped when autoplay is on and the slideshow is on screen. */
     private playCurrent(): void {
       if (!this.autoplay || !this.visible || !this.ready) return;
-      this.reel.play(Slideshow.REPLAY_SECONDS, () => {
-        this.hold = window.setTimeout(() => this.show(this.index + 1), Slideshow.HOLD_MS);
-      });
+      this.reel.play(Slideshow.REPLAY_SECONDS, () => this.holdThenAdvance());
+    }
+
+    /** Continues after the slideshow comes back on screen, moving on if the replay had already ended. */
+    private resume(): void {
+      if (this.autoplay && this.ready && this.reel.ended) this.holdThenAdvance();
+      else this.playCurrent();
+    }
+
+    /** Keeps the last step on screen for a moment, then shows the next slide. */
+    private holdThenAdvance(): void {
+      window.clearTimeout(this.hold);
+      this.hold = window.setTimeout(() => this.show(this.index + 1), Slideshow.HOLD_MS);
     }
 
     /**
-     * Turns autoplay on or off.
+     * Turns autoplay on or off. Turning it on after a replay has ended plays that replay again.
      * @param on Whether replays play and the next slide follows on its own.
      */
     private setAutoplay(on: boolean): void {
       this.autoplay = on;
-      this.showPauseLabel();
       if (on) {
         this.playCurrent();
       } else {
         this.reel.pause();
         window.clearTimeout(this.hold);
       }
+      this.showPauseLabel();
     }
 
+    /** Labels the button with what pressing it does. */
     private showPauseLabel(): void {
-      this.pauseButton.textContent = this.autoplay ? "Pause" : "Play";
+      const label = this.autoplay ? "Pause" : this.ready && this.reel.ended ? "Replay" : "Play";
+      this.pauseButton.textContent = label;
+      this.pauseButton.setAttribute("aria-label", `${label} the slideshow`);
     }
   }
 
@@ -331,7 +370,7 @@ const { slides } = Astro.props;
     height: 0.5rem;
     border-radius: 999px;
     background: var(--border);
-    transition: background 0.15s, transform 0.15s;
+    transition: width 0.2s;
   }
 
   @media (max-width: 480px) {
@@ -348,13 +387,18 @@ const { slides } = Astro.props;
     background: var(--text-faint);
   }
 
+  .dot[aria-current="true"] {
+    width: 2.4rem;
+  }
+
   .dot[aria-current="true"]::before {
-    background: var(--accent);
-    transform: scale(1.3);
+    width: 2rem;
+    background: linear-gradient(to right, var(--accent) calc(var(--progress, 0) * 100%), var(--border) 0);
   }
 
   .pause {
     margin-left: auto;
+    min-width: 5.5rem;
     padding: 0.35rem 0.9rem;
     border: 1px solid var(--border);
     border-radius: 999px;

@@ -14,7 +14,7 @@ villager is on CRAN and needs R 3.5 or newer.
 install.packages("villager")
 ```
 
-The development version on GitHub has features that aren't on CRAN yet, such as moving agents between villages.
+The development version on GitHub has fixes and speed improvements that aren't on CRAN yet, and needs R 4.1 or newer.
 
 ```r
 # install.packages("remotes")
@@ -85,7 +85,7 @@ my_model <- function(current_state, previous_state, model_data,
 }
 ```
 
-Write all six arguments even if you don't use them. The CRAN release calls models with the first five, and the development version also passes `village_mgr`. A function with all six works with both.
+Write all six arguments even if you don't use them. villager calls every model with all six, so a model written with five fails with "unused argument (village_mgr)".
 
 The managers do most of the work.
 

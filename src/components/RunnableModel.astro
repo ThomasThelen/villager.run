@@ -301,7 +301,7 @@ const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
           await webR.init();
           if (this.devVersion) {
             if (current()) {
-              this.setStatus("Installing the development version of villager…", performance.now());
+              this.setStatus("Installing villager from R-universe…", performance.now());
               this.showProgress("Installing villager…", null);
             }
             await webR.evalRVoid(

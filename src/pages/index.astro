@@ -46,7 +46,7 @@ initial_condition <- function(current_state, model_data,
 # Runs every step. The field grows corn, and each
 # villager eats one cob or goes hungry.
 eat <- function(current_state, previous_state, model_data,
-                agent_mgr, resource_mgr) {
+                agent_mgr, resource_mgr, village_mgr) {
   corn <- resource_mgr$get_resource("corn")
   corn$quantity <- corn$quantity + 8
   for (person in agent_mgr$get_living_agents()) {

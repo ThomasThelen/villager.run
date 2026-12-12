@@ -29,7 +29,7 @@ install.packages("villager")
 packageVersion("villager")
 ```
 
-The development version has features that aren't on CRAN yet, such as moving agents between villages. Install it from GitHub, or as a prebuilt binary from R-universe.
+The development version has fixes and speed improvements that aren't on CRAN yet, and needs R 4.1 or newer. Install it from GitHub, or as a prebuilt binary from R-universe.
 
 ```r
 # From GitHub, with the remotes package
@@ -46,7 +46,7 @@ You don't need to install anything to try villager. Every [example](/examples/) 
 
 ## How a run works
 
-A simulation is created with a number of steps and a list of villages. Creating it also creates its data writer, which deletes the results folder if it exists.
+A simulation is created with a number of steps and a list of villages. Its data writer replaces `agents.csv` and `resources.csv` the first time it writes them in a run, and leaves other files in the results folder unchanged.
 
 ```r
 sim <- simulation$new(100, list(riverside, hilltop))
@@ -56,13 +56,16 @@ sim$run_model()
 `run_model()` then does the following.
 
 1. The initial condition of every village runs once, in the order the villages are listed. This is step 0, and it isn't written to the results.
-2. For each step from 1 to the number of steps, every village takes its turn, in the order the villages are listed.
-   1. The village's models run in the order they were given to `village$new()`.
-   2. A row for every agent and every resource in the village is appended to its `agents.csv` and `resources.csv`, with the step number in a `step` column.
+2. For each step from 1 to the number of steps, three things happen in turn.
+   1. Every village starts the step. Its `previous_state` becomes the state recorded at the end of the last step, which is the initial state at step 1.
+   2. Every village runs its models, in the order the villages are listed. Within a village, the models run in the order they were given to `village$new()`.
+   3. Every village records its agents and resources, and a row for each is appended to its `agents.csv` and `resources.csv`, with the step number in a `step` column.
 
 Some consequences of this order are useful to know.
 
-- A model sees every change made by the models before it in the same step.
+- A model sees every change made by the models before it in the same step, including the models of villages listed earlier.
+- `previous_state` is the same for every model in a step, whatever order the villages run in.
+- An agent moved to another village is written to its new village at the step it moved.
 - All villages finish step 5 before any village starts step 6.
 - An agent whose `alive` is `FALSE` is still written at every step. Remove it with `agent_mgr$remove_agent(identifier)` to stop recording it.
 - Agents and resources are R6 objects. A change to one inside a model is kept without adding it again.
@@ -135,7 +138,7 @@ birthday <- function(current_state, previous_state, model_data,
 
 ### Remembering earlier steps
 
-The objects a model changes are the agents and resources themselves. Keep anything you need from earlier steps in a field of an agent or in `model_data$events`, which is a list that keeps its contents for the whole run.
+`previous_state$agent_states` and `previous_state$resource_states` are data frames with a row for each agent and resource at the end of the last step. Every model in a step receives the same `previous_state`, so treat it as read only. To keep values from further back, store them in a field of an agent or in `model_data$events`, which is a list that keeps its contents for the whole run.
 
 ```r
 record_harvest <- function(current_state, previous_state, model_data,
@@ -147,7 +150,7 @@ record_harvest <- function(current_state, previous_state, model_data,
 
 <div class="callout">
 
-In villager 2.0, `current_state` and `previous_state` are reliable only for the step number. Their agent and resource tables are empty while models run, so don't use them to look up earlier values.
+The agent and resource tables of `current_state` are empty while models run. Use `agent_mgr` and `resource_mgr` to read and change the current values.
 
 </div>
 
@@ -351,7 +354,9 @@ hilltop <- village$new("hilltop", hilltop_start, list(herding, trade))
 simulation$new(100, list(riverside, hilltop))$run_model()
 ```
 
-Villages in the CRAN release don't see each other. To share values between them, create an environment before the run and use it in their models. Because villages take turns within each step, a value written by `riverside` is seen by `hilltop` in the same step.
+Every model receives `village_mgr`, which contains all the villages in the simulation. `village_mgr$get_village("hilltop")` returns that village, so a model can read its `previous_state` or change its agents and resources through its `agent_mgr` and `resource_mgr`.
+
+To share values that don't belong to any village, create an environment before the run and use it in the models. Villages run their models in the order they are listed, so a value written by `riverside` is seen by `hilltop` in the same step.
 
 ```r
 market <- new.env()
@@ -364,7 +369,7 @@ trade <- function(current_state, previous_state, model_data,
 }
 ```
 
-Moving agents and resources from one village to another needs the development version, which passes a village manager to every model. See [migration between villages](/examples/migration/).
+To move an agent, add it to the other village's `agent_mgr` and remove it from its own. See [migration between villages](/examples/migration/).
 
 ## Analysing results
 
