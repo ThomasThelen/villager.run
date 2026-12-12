@@ -5,7 +5,7 @@ slug: carrying-capacity
 
 ## The idea
 
-Thirty villagers share one store of corn. Each day a random harvest adds about 20 units, and each villager eats one. That is ten fewer than they need, so the store eventually runs dry. Villagers who can't eat lose health, and those who reach zero health die. The population falls until it is about the size the harvest can feed. Ecologists call this the land's *carrying capacity*.
+Thirty villagers share one store of corn. Each day a random harvest adds about 20 units, and each villager eats one. That is ten fewer than they need, so the store eventually runs dry. Villagers who can't eat lose health, and those who reach zero health die. The population falls until it is about the size the harvest can feed. Ecologists call this the land's _carrying capacity_.
 
 ## Initial condition
 

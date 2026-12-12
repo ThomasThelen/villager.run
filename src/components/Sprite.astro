@@ -71,5 +71,7 @@ const sprites: Record<Props["kind"], Rect[]> = {
   aria-hidden="true"
   focusable="false"
 >
-  {sprites[kind].map(([x, y, w, h, fill]) => <rect x={x} y={y} width={w} height={h} fill={fill} />)}
+  {sprites[kind].map(([x, y, w, h, fill]) => (
+    <rect x={x} y={y} width={w} height={h} fill={fill} />
+  ))}
 </svg>

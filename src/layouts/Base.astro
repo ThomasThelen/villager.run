@@ -50,26 +50,29 @@ const nav = [
     <meta property="og:image:alt" content="An isometric pixel-art village beside the words Agent-based models for R" />
     <meta name="twitter:card" content="summary_large_image" />
     {structuredData && <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />}
-    {
-      citationMeta && (
-        <Fragment>
-          <meta name="citation_title" content="villager: A framework for designing and executing agent-based models in R" />
-          <meta name="citation_author" content="Thelen, Thomas" />
-          <meta name="citation_author" content="Thomson, Marcus" />
-          <meta name="citation_author" content="Aldana, Gerardo" />
-          <meta name="citation_author" content="Gonzalez, Toni" />
-          <meta name="citation_publication_date" content="2022/11/10" />
-          <meta name="citation_journal_title" content="Journal of Open Source Software" />
-          <meta name="citation_volume" content="7" />
-          <meta name="citation_issue" content="79" />
-          <meta name="citation_firstpage" content="4562" />
-          <meta name="citation_doi" content="10.21105/joss.04562" />
-        </Fragment>
-      )
-    }
+    {citationMeta && (
+      <Fragment>
+        <meta
+          name="citation_title"
+          content="villager: A framework for designing and executing agent-based models in R"
+        />
+        <meta name="citation_author" content="Thelen, Thomas" />
+        <meta name="citation_author" content="Thomson, Marcus" />
+        <meta name="citation_author" content="Aldana, Gerardo" />
+        <meta name="citation_author" content="Gonzalez, Toni" />
+        <meta name="citation_publication_date" content="2022/11/10" />
+        <meta name="citation_journal_title" content="Journal of Open Source Software" />
+        <meta name="citation_volume" content="7" />
+        <meta name="citation_issue" content="79" />
+        <meta name="citation_firstpage" content="4562" />
+        <meta name="citation_doi" content="10.21105/joss.04562" />
+      </Fragment>
+    )}
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
     <header class="site-header">
       <div class="wrap header-inner">
         <a class="brand" href="/">
@@ -77,14 +80,14 @@ const nav = [
           <span>villager</span>
         </a>
         <nav aria-label="Main">
-          {
-            nav.map((item) => (
-              <a href={item.href} aria-current={path.startsWith(item.href) ? "page" : undefined}>
-                {item.label}
-              </a>
-            ))
-          }
-          <a class="nav-gh" href={links.github} target="_blank" rel="noopener">GitHub</a>
+          {nav.map((item) => (
+            <a href={item.href} aria-current={path.startsWith(item.href) ? "page" : undefined}>
+              {item.label}
+            </a>
+          ))}
+          <a class="nav-gh" href={links.github} target="_blank" rel="noopener">
+            GitHub
+          </a>
         </nav>
       </div>
     </header>
@@ -100,9 +103,7 @@ const nav = [
             <img src="/favicon.svg" alt="" width="24" height="24" />
             <span>villager</span>
           </a>
-          <p class="footer-note">
-            An open-source R package for agent-based modeling. MIT licensed.
-          </p>
+          <p class="footer-note">An open-source R package for agent-based modeling. MIT licensed.</p>
         </div>
         <div class="footer-cols">
           <div>
@@ -114,9 +115,13 @@ const nav = [
           </div>
           <div>
             <h4>Project</h4>
-            <a href={links.github} target="_blank" rel="noopener">GitHub</a>
+            <a href={links.github} target="_blank" rel="noopener">
+              GitHub
+            </a>
             <a href={links.cran}>CRAN</a>
-            <a href={links.issues} target="_blank" rel="noopener">Report an issue</a>
+            <a href={links.issues} target="_blank" rel="noopener">
+              Report an issue
+            </a>
           </div>
           <div>
             <h4>Research</h4>

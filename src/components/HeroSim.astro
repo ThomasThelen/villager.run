@@ -1,11 +1,19 @@
 <figure class="hero-sim">
   <canvas aria-hidden="true"></canvas>
   <figcaption>
-    <span>day <b data-stat="day">1</b></span>
-    <span>villagers <b data-stat="population">0</b></span>
-    <span>corn <b data-stat="corn">0</b></span>
+    <span>
+      day <b data-stat="day">1</b>
+    </span>
+    <span>
+      villagers <b data-stat="population">0</b>
+    </span>
+    <span>
+      corn <b data-stat="corn">0</b>
+    </span>
     <span class="caption-buttons">
-      <button type="button" data-action="reset">Reset</button>
+      <button type="button" data-action="reset">
+        Reset
+      </button>
       <button type="button" class="toggle" data-toggle aria-expanded="false" aria-controls="sim-controls">
         Adjust
       </button>
@@ -13,31 +21,45 @@
   </figcaption>
   <div class="controls" id="sim-controls" hidden>
     <label>
-      <span>Crop growth <output data-out="growth">1×</output></span>
+      <span>
+        Crop growth <output data-out="growth">1×</output>
+      </span>
       <input type="range" data-param="growth" min="0.2" max="2" step="0.1" value="1" />
     </label>
     <label>
-      <span>Corn per harvest <output data-out="harvestYield">2</output></span>
+      <span>
+        Corn per harvest <output data-out="harvestYield">2</output>
+      </span>
       <input type="range" data-param="harvestYield" min="1" max="5" step="1" value="2" />
     </label>
     <label>
-      <span>Corn eaten per day <output data-out="appetite">1</output></span>
+      <span>
+        Corn eaten per day <output data-out="appetite">1</output>
+      </span>
       <input type="range" data-param="appetite" min="1" max="3" step="1" value="1" />
     </label>
     <label>
-      <span>Most villagers <output data-out="cap">14</output></span>
+      <span>
+        Most villagers <output data-out="cap">14</output>
+      </span>
       <input type="range" data-param="cap" min="2" max="30" step="1" value="14" />
     </label>
     <label>
-      <span>Hungry days before leaving <output data-out="patience">2</output></span>
+      <span>
+        Hungry days before leaving <output data-out="patience">2</output>
+      </span>
       <input type="range" data-param="patience" min="1" max="5" step="1" value="2" />
     </label>
     <label>
-      <span>Speed <output data-out="speed">1×</output></span>
+      <span>
+        Speed <output data-out="speed">1×</output>
+      </span>
       <input type="range" data-param="speed" min="0.5" max="6" step="0.5" value="1" />
     </label>
     <div class="buttons">
-      <button type="button" data-action="pause">Pause</button>
+      <button type="button" data-action="pause">
+        Pause
+      </button>
     </div>
   </div>
 </figure>

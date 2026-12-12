@@ -89,16 +89,16 @@ Write all six arguments even if you don't use them. villager calls every model w
 
 The managers do most of the work.
 
-| Call | What it does |
-| --- | --- |
-| `agent_mgr$add_agent(a, b, ...)` | Adds one or more agents to the village |
-| `agent_mgr$get_living_agents()` | Returns a list of agents whose `alive` is `TRUE` |
-| `agent_mgr$get_agent(id)` | Returns the agent with that identifier |
-| `agent_mgr$remove_agent(id)` | Removes the agent with that identifier |
-| `agent_mgr$connect_agents(a, b)` | Sets each agent's `partner` to the other's identifier |
-| `resource_mgr$add_resource(r, ...)` | Adds one or more resources |
-| `resource_mgr$get_resource(name)` | Returns the resource with that name |
-| `resource_mgr$remove_resource(name)` | Removes the resource with that name |
+| Call                                 | What it does                                          |
+| ------------------------------------ | ----------------------------------------------------- |
+| `agent_mgr$add_agent(a, b, ...)`     | Adds one or more agents to the village                |
+| `agent_mgr$get_living_agents()`      | Returns a list of agents whose `alive` is `TRUE`      |
+| `agent_mgr$get_agent(id)`            | Returns the agent with that identifier                |
+| `agent_mgr$remove_agent(id)`         | Removes the agent with that identifier                |
+| `agent_mgr$connect_agents(a, b)`     | Sets each agent's `partner` to the other's identifier |
+| `resource_mgr$add_resource(r, ...)`  | Adds one or more resources                            |
+| `resource_mgr$get_resource(name)`    | Returns the resource with that name                   |
+| `resource_mgr$remove_resource(name)` | Removes the resource with that name                   |
 
 Here is a model that ages every living agent by one day and makes them farmers once they turn twelve:
 

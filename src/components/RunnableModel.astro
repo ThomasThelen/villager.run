@@ -40,60 +40,75 @@ const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
     <button type="button" class="btn btn-primary run" data-run>
       <span aria-hidden="true">▶</span> Run in your browser
     </button>
-    <button type="button" class="btn btn-ghost small" data-stop hidden>Stop</button>
-    <button type="button" class="btn btn-ghost small" data-edit>Edit code</button>
-    <button type="button" class="btn btn-ghost small" data-reset>Reset</button>
+    <button type="button" class="btn btn-ghost small" data-stop hidden>
+      Stop
+    </button>
+    <button type="button" class="btn btn-ghost small" data-edit>
+      Edit code
+    </button>
+    <button type="button" class="btn btn-ghost small" data-reset>
+      Reset
+    </button>
     <span class="status" data-status role="status" aria-live="polite"></span>
   </div>
 
   <div class="player" data-player hidden>
     <div class="views">
-    <div class="stage">
-      <canvas data-board role="img" aria-label="Replay of the recorded simulation"></canvas>
-      <button type="button" class="btn btn-primary start" data-start hidden>
-        <span aria-hidden="true">▶</span> Run the model
-      </button>
-      <div class="loading" data-loading hidden>
-        <p data-loading-text></p>
-        <div class="bar" data-bar><div class="fill" data-fill></div></div>
-        <button type="button" class="btn btn-ghost small" data-stop>Stop</button>
+      <div class="stage">
+        <canvas data-board role="img" aria-label="Replay of the recorded simulation"></canvas>
+        <button type="button" class="btn btn-primary start" data-start hidden>
+          <span aria-hidden="true">▶</span> Run the model
+        </button>
+        <div class="loading" data-loading hidden>
+          <p data-loading-text></p>
+          <div class="bar" data-bar>
+            <div class="fill" data-fill></div>
+          </div>
+          <button type="button" class="btn btn-ghost small" data-stop>
+            Stop
+          </button>
+        </div>
+      </div>
+      <div class="chart" data-chart-wrap hidden>
+        <canvas data-chart role="img" aria-label="Counts over the recorded steps"></canvas>
       </div>
     </div>
-    <div class="chart" data-chart-wrap hidden>
-      <canvas data-chart role="img" aria-label="Counts over the recorded steps"></canvas>
-    </div>
-    </div>
     <div class="player-bar">
-      <button type="button" class="btn btn-ghost small" data-play>Pause</button>
+      <button type="button" class="btn btn-ghost small" data-play>
+        Pause
+      </button>
       <input type="range" data-scrub min="0" max="0" value="0" aria-label="Step" />
       <span class="player-stats" data-player-stats></span>
     </div>
   </div>
 
   <div class="code-view" data-view hidden={!showCode}>
-    {
-      chunks ? (
-        <div class="chunks">
-          {columns.map((list) => (
-            <div class="chunk-column">
-              {list.map((chunk) => (
-                <section class="chunk" style={`order: ${chunk.order}`}>
-                  <h3>{chunk.title}</h3>
-                  <p set:html={chunk.html} />
-                  <Code code={chunk.code} lang="r" theme="github-light" />
-                </section>
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <Code code={code} lang="r" theme="github-light" />
-      )
-    }
+    {chunks ? (
+      <div class="chunks">
+        {columns.map((list) => (
+          <div class="chunk-column">
+            {list.map((chunk) => (
+              <section class="chunk" style={`order: ${chunk.order}`}>
+                <h3>{chunk.title}</h3>
+                <p set:html={chunk.html} />
+                <Code code={chunk.code} lang="r" theme="github-light" />
+              </section>
+            ))}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <Code code={code} lang="r" theme="github-light" />
+    )}
   </div>
-  <textarea class="code-edit" data-editor spellcheck="false" aria-label="R code" aria-describedby={hintId} hidden
-    >{code}</textarea
-  >
+  <textarea
+    class="code-edit"
+    data-editor
+    spellcheck="false"
+    aria-label="R code"
+    aria-describedby={hintId}
+    hidden
+  >{code}</textarea>
   <p class="editor-hint" id={hintId} data-editor-hint hidden>
     Tab indents the line. Press Esc and then Tab to move out of the editor. Ctrl+Enter or ⌘+Enter runs the code.
   </p>
@@ -291,7 +306,10 @@ const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
      */
     private loadWebR(): Promise<WebR> {
       if (!this.webR) {
-        this.setStatus("Downloading R. This only happens once per visit and can take a little while…", performance.now());
+        this.setStatus(
+          "Downloading R. This only happens once per visit and can take a little while…",
+          performance.now(),
+        );
         this.showProgress("Downloading R…", null);
         // Messages from a load that was stopped are not shown.
         const current = () => this.webR === promise;
@@ -358,7 +376,9 @@ const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
           this.hideProgress();
           this.showResult(result.output, result.images);
           const replaying = this.player ? this.player.load(await this.readResults(webR)) : false;
-          this.setStatus(replaying ? `Finished in ${seconds}s. Replaying the recorded steps.` : `Finished in ${seconds}s.`);
+          this.setStatus(
+            replaying ? `Finished in ${seconds}s. Replaying the recorded steps.` : `Finished in ${seconds}s.`,
+          );
           (replaying ? this.root.querySelector("[data-player]")! : this.output).scrollIntoView({
             behavior: "smooth",
             block: "nearest",
@@ -762,5 +782,4 @@ const hintId = `editor-hint-${Math.random().toString(36).slice(2, 8)}`;
     background: var(--bg) !important;
     white-space: pre-wrap;
   }
-
 </style>

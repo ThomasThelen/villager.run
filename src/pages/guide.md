@@ -408,4 +408,3 @@ These make a model faster.
 - **Look up resources once per step.** `get_resource()` and `get_agent()` search the whole list on every call. Call them before a loop over agents instead of inside it.
 - **Write fewer steps.** A writer like [`sparse_writer`](#writing-results) reduces the time spent writing CSV files. The conversion to tables still happens every step.
 - **Develop with a small model.** Use few agents and steps while writing a model, then scale up.
-

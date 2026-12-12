@@ -8,8 +8,7 @@ export const links = {
 };
 
 export const citation = {
-  text:
-    "Thelen, T., Thomson, M., Aldana, G., & Gonzalez, T. (2022). villager: A framework for designing and executing agent-based models in R. Journal of Open Source Software, 7(79), 4562. https://doi.org/10.21105/joss.04562",
+  text: "Thelen, T., Thomson, M., Aldana, G., & Gonzalez, T. (2022). villager: A framework for designing and executing agent-based models in R. Journal of Open Source Software, 7(79), 4562. https://doi.org/10.21105/joss.04562",
   bibtex: `@article{thelen2022villager,
   title   = {{villager}: A framework for designing and executing agent-based models in {R}},
   author  = {Thelen, Thomas and Thomson, Marcus and Aldana, Gerardo and Gonzalez, Toni},
@@ -66,7 +65,11 @@ export const structuredData = {
     citation: paper,
     keywords: ["agent-based modeling", "agent-based model", "simulation", "R package"],
   },
-  paper: { "@context": "https://schema.org", ...paper, about: { "@type": "SoftwareSourceCode", name: "villager", url: "https://villager.run/" } },
+  paper: {
+    "@context": "https://schema.org",
+    ...paper,
+    about: { "@type": "SoftwareSourceCode", name: "villager", url: "https://villager.run/" },
+  },
 };
 
 export interface ExampleSummary {
@@ -103,8 +106,7 @@ export const examples: ExampleSummary[] = [
     slug: "custom-agents",
     title: "Random walk with custom agents",
     animation: "path",
-    summary:
-      "Subclass the agent class to add latitude and longitude, then track a random walk across a map.",
+    summary: "Subclass the agent class to add latitude and longitude, then track a random walk across a map.",
   },
   {
     slug: "migration",
