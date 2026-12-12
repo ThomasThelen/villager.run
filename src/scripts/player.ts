@@ -438,12 +438,20 @@ class GridScene implements Scene {
  * Each village as a field of villagers on grass, with bars for up to four resources. Each villager keeps its place
  * in its village, walks to a free place when it moves to another village and becomes a gravestone when it dies.
  */
+/** Where a villager is drawn at one step. An agent in transit is absent from the recording at that step. */
+interface Place {
+  village: number;
+  slot: number;
+  row: Row;
+  transit: boolean;
+}
+
 class VillageScene implements Scene {
   static readonly HEADER = 22;
   static readonly BAR = 26;
   steps: number[];
   aspect: number;
-  private places = new Map<number, Map<string, { village: number; slot: number; row: Row }>>();
+  private places = new Map<number, Map<string, Place>>();
   private resources = new Map<string, Map<number, Row[]>>();
   private resourceNames = new Map<string, string[]>();
   private resourceMax = 1;
@@ -454,6 +462,7 @@ class VillageScene implements Scene {
   constructor(private recording: Recording) {
     const agents = recording.villages.map((v) => byStep(recording.agents.get(v) ?? []));
     this.steps = sortedSteps(...agents);
+    const transit = this.bridgeGaps(agents);
     this.byGender = recording.villages.some((v) => (recording.agents.get(v) ?? []).some((r) => r.gender in GENDER));
     for (const v of recording.villages) {
       const resources = recording.resources.get(v) ?? [];
@@ -468,7 +477,7 @@ class VillageScene implements Scene {
     const slots = recording.villages.map(() => new Map<string, number>());
     let capacity = 1;
     for (const step of this.steps) {
-      const here = new Map<string, { village: number; slot: number; row: Row }>();
+      const here = new Map<string, Place>();
       agents.forEach((steps, village) => {
         const list = steps.get(step) ?? [];
         const present = new Set(list.map((r) => r.identifier));
@@ -484,7 +493,7 @@ class VillageScene implements Scene {
           }
           const slot = taken.get(row.identifier)!;
           capacity = Math.max(capacity, slot + 1);
-          here.set(row.identifier, { village, slot, row });
+          here.set(row.identifier, { village, slot, row, transit: transit.has(row) });
         }
       });
       this.places.set(step, here);
@@ -495,6 +504,40 @@ class VillageScene implements Scene {
     this.low.width = (n * (this.cols + 1) - 1) * Pixel.TILE;
     this.low.height = rows * Pixel.TILE;
     this.aspect = this.low.height / this.low.width;
+  }
+
+  /**
+   * Adds a copy of an agent's last row to its last village at each step where the agent is absent from every village
+   * but appears again later. Without the copies an agent that moves to a village whose state was already written
+   * that step disappears for a step.
+   * @param agents Agent rows of each village, keyed by step. The copies are added to these maps.
+   * @return The added rows.
+   */
+  private bridgeGaps(agents: Map<number, Row[]>[]): Set<Row> {
+    const seen = new Map<string, number[]>();
+    this.steps.forEach((step, i) =>
+      agents.forEach((steps) => {
+        for (const row of steps.get(step) ?? []) {
+          if (!seen.has(row.identifier)) seen.set(row.identifier, []);
+          seen.get(row.identifier)!.push(i);
+        }
+      }),
+    );
+    const added = new Set<Row>();
+    for (const [id, indices] of seen) {
+      for (let k = 1; k < indices.length; k++) {
+        for (let i = indices[k - 1] + 1; i < indices[k]; i++) {
+          const before = this.steps[indices[k - 1]];
+          const village = agents.findIndex((steps) => (steps.get(before) ?? []).some((r) => r.identifier === id));
+          const row = agents[village].get(before)!.find((r) => r.identifier === id)!;
+          const copy = { ...row, step: String(this.steps[i]) };
+          if (!agents[village].has(this.steps[i])) agents[village].set(this.steps[i], []);
+          agents[village].get(this.steps[i])!.push(copy);
+          added.add(copy);
+        }
+      }
+    }
+    return added;
   }
 
   /**
@@ -574,7 +617,7 @@ class VillageScene implements Scene {
     const panel = this.cols * tile * scale;
     this.recording.villages.forEach((village, v) => {
       const x0 = left + v * (this.cols + 1) * tile * scale;
-      const living = [...(t < 0.5 ? from : to).values()].filter((p) => p.village === v && isAlive(p.row)).length;
+      const living = [...(t < 0.5 ? from : to).values()].filter((p) => p.village === v && !p.transit && isAlive(p.row)).length;
       label(ctx, `${village} · ${living} living`, x0 + panel / 2, 15, "center");
       const names = this.resourceNames.get(village) ?? [];
       const before = this.resources.get(village)?.get(this.steps[index]) ?? [];
@@ -594,7 +637,7 @@ class VillageScene implements Scene {
 
   caption(step: number): string {
     const here = [...(this.places.get(step)?.values() ?? [])];
-    const parts = this.recording.villages.map((v, i) => `${v} ${here.filter((p) => p.village === i && isAlive(p.row)).length}`);
+    const parts = this.recording.villages.map((v, i) => `${v} ${here.filter((p) => p.village === i && !p.transit && isAlive(p.row)).length}`);
     return `living: ${parts.join(", ")}`;
   }
 }
@@ -799,11 +842,27 @@ export class Reel {
   /**
    * @param canvas The canvas to draw on. It is drawn as large as fits its parent element.
    * @param caption The element that shows the step and the scene's caption.
+   * @param onDraw Called after each draw with the position as a fraction of the run, from 0 to 1.
    */
   constructor(
     private canvas: HTMLCanvasElement,
     private caption: HTMLElement,
+    private onDraw: (progress: number) => void = () => undefined,
   ) {}
+
+  /** Whether the last step is drawn. */
+  get ended(): boolean {
+    return this.scene !== null && this.position >= this.scene.steps.length - 1;
+  }
+
+  /** Removes the current view and shows a message in its place. */
+  clear(message: string): void {
+    this.pause();
+    this.scene = null;
+    this.position = 0;
+    this.draw();
+    this.caption.textContent = message;
+  }
 
   /**
    * Builds the view from the CSV files of a run and draws its first step.
@@ -834,7 +893,7 @@ export class Reel {
     let previous = performance.now();
     const tick = (now: number) => {
       // The elapsed time is capped so that returning to a hidden tab does not skip ahead.
-      const elapsed = Math.min(0.1, (now - previous) / 1000);
+      const elapsed = Math.max(0, Math.min(0.1, (now - previous) / 1000));
       previous = now;
       this.position = Math.min(last, this.position + elapsed * perSecond);
       this.draw();
@@ -861,6 +920,7 @@ export class Reel {
     if (!scene) {
       prepareCanvas(this.canvas, box.clientWidth, box.clientHeight, true);
       this.caption.textContent = "";
+      this.onDraw(0);
       return;
     }
     const drawn = this.reduceMotion ? Math.floor(this.position) : this.position;
@@ -872,6 +932,7 @@ export class Reel {
     scene.draw(prepareCanvas(this.canvas, width, height, true), width, height, index, drawn - index);
     const step = scene.steps[Math.round(this.position)];
     this.caption.textContent = `step ${step} of ${scene.steps[scene.steps.length - 1]} · ${scene.caption(step)}`;
+    this.onDraw(scene.steps.length > 1 ? this.position / (scene.steps.length - 1) : 1);
   }
 }
 
@@ -977,7 +1038,7 @@ export class ModelPlayer {
     let previous = performance.now();
     const tick = (now: number) => {
       // The elapsed time is capped so that returning to a hidden tab does not skip ahead.
-      const seconds = Math.min(0.1, (now - previous) / 1000);
+      const seconds = Math.max(0, Math.min(0.1, (now - previous) / 1000));
       previous = now;
       const position = Math.min(last, this.position + seconds * perSecond);
       this.render(this.reduceMotion ? Math.floor(position) : position, position);

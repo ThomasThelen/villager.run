@@ -60,7 +60,7 @@ village_b <- village$new("village_b", initial_condition_b, village_b_model)
 simulation$new(10, list(village_a, village_b))$run_model()
 ```
 
-Within each step, the villages run in the order they are listed. Women who move during village A's turn are already in village B's output for that step.
+Within each step, village A's models run before village B's, and both villages are written after all the models have run. An agent that moves is in its new village's output for the step it moved.
 
 ## Analyse
 

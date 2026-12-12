@@ -37,9 +37,8 @@ const preview = previews[`../data/previews/${frontmatter.slug}.json`];
       example.devOnly && (
         <div class="callout">
           <p>
-            This example uses the village manager, which isn't in the CRAN release yet. The runner below installs the
-            development version. To run it on your own computer, install it with
-            <code>remotes::install_github("zizroc/villager")</code>.
+            This example uses the village manager, which was added in villager 2.1.0. The browser's package repository
+            still has villager 2.0.0, so the runner below installs villager from R-universe.
           </p>
         </div>
       )
